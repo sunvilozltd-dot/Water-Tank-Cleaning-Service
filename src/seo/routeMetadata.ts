@@ -54,7 +54,6 @@ const DEFAULT_LOGO_URL =
 const STATIC_REDIRECTS: Record<string, { destination: string; statusCode: 301 | 302 }> = {
   '/water-tank-cleaning-service': { destination: '/services/water-tank-cleaning', statusCode: 301 },
   '/pipeline-cleaning-service': { destination: '/services/pipeline-cleaning', statusCode: 301 },
-  '/services/water-pipeline-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
   '/services/pipe-line-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
   '/services/underground-tank-cleaning': { destination: '/services/underground-water-tank-cleaning', statusCode: 301 },
   '/services/overhead-water-tank-cleaning': { destination: '/services/overhead-tank-cleaning', statusCode: 301 },
@@ -70,6 +69,7 @@ const STATIC_REDIRECTS: Record<string, { destination: string; statusCode: 301 | 
 const CORE_SERVICE_SLUGS = new Set([
   'water-tank-cleaning',
   'pipeline-cleaning',
+  'water-pipeline-cleaning',
   'overhead-tank-cleaning',
   'underground-water-tank-cleaning'
 ]);
@@ -158,17 +158,13 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
 
   const routes: ResolvedSeoRoute[] = [
     makeCoreRoute('/', {
-      h1:
-        dataset.siteConfig?.hero?.headingBn ||
-        coreDefaults['/'].h1,
-      summary:
-        dataset.siteConfig?.hero?.subheadingBn ||
-        coreDefaults['/'].summary,
+      h1: coreDefaults['/'].h1,
+      summary: coreDefaults['/'].summary,
       features: [
         'আন্ডারগ্রাউন্ড রিজার্ভ ও ওভারহেড পানির ট্যাংক পরিষ্কার সার্ভিস (Water Tank Cleaning Service)',
         'হাইড্রো-পালস প্রেসারাইজড ওয়াটার পাইপলাইন ফ্লাশিং — দেয়াল বা টাইলস না ভেঙে',
         'হাই-প্রেসার রোটারি ওয়াটার জেট ও সাবমারসিবল স্লাজ পাম্পে কাদা-শ্যাওলা অপসারণ',
-        'ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভার জুড়ে নির্ধারিত শিডিউলে মোবাইল টিম সার্ভিস'
+        'ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভার জুড়ে নির্ধারিত শিডিউলে মোবাইল টিম সার্ভিস'
       ],
       faqs: homeVisibleFaqs,
       lastmod: dataset.homepageRevision?.publishedAt || dataset.siteConfigUpdatedAt || null
@@ -178,6 +174,9 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
       lastmod: dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services/pipeline-cleaning', {
+      lastmod: dataset.siteConfigUpdatedAt || null
+    }),
+    makeCoreRoute('/services/water-pipeline-cleaning', {
       lastmod: dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services/overhead-tank-cleaning', {
@@ -232,28 +231,32 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
     const normalizedSlug =
       srv.slug === 'overhead-water-tank-cleaning'
         ? 'overhead-tank-cleaning'
-        : srv.slug === 'water-pipeline-cleaning'
-        ? 'pipeline-cleaning'
         : srv.slug;
     const routePath = `/services/${normalizedSlug}`;
     if (STATIC_REDIRECTS[routePath] || CORE_SERVICE_SLUGS.has(normalizedSlug)) {
-      const existing = routes.find(r => r.path === routePath);
-      if (existing) {
-        if (srv.metaTitle?.trim()) existing.title = srv.metaTitle.trim();
-        if (srv.metaDesc?.trim()) existing.description = srv.metaDesc.trim();
-        if (srv.titleBn?.trim()) existing.h1 = srv.titleBn.trim();
-        if ((srv.shortDescBn || srv.shortDesc)?.trim()) {
-          existing.summary = (srv.shortDescBn || srv.shortDesc).trim();
-        }
-        if (srv.image?.trim()) existing.ogImage = srv.image.trim();
-        if (Array.isArray(srv.faqs) && srv.faqs.length > 0) {
-          existing.faqs = srv.faqs.map(f => ({
-            question: f.questionBn || f.question,
-            answer: f.answerBn || f.answer
-          }));
-        }
-        if (srv.updatedAt || srv.publishedAt) {
-          existing.lastmod = srv.updatedAt || srv.publishedAt || existing.lastmod;
+      const targetPaths =
+        normalizedSlug === 'pipeline-cleaning' || normalizedSlug === 'water-pipeline-cleaning'
+          ? ['/services/pipeline-cleaning', '/services/water-pipeline-cleaning']
+          : [routePath];
+      for (const targetPath of targetPaths) {
+        const existing = routes.find(r => r.path === targetPath);
+        if (existing) {
+          if (srv.metaTitle?.trim()) existing.title = srv.metaTitle.trim();
+          if (srv.metaDesc?.trim()) existing.description = srv.metaDesc.trim();
+          if (srv.titleBn?.trim()) existing.h1 = srv.titleBn.trim();
+          if ((srv.shortDescBn || srv.shortDesc)?.trim()) {
+            existing.summary = (srv.shortDescBn || srv.shortDesc).trim();
+          }
+          if (srv.image?.trim()) existing.ogImage = srv.image.trim();
+          if (Array.isArray(srv.faqs) && srv.faqs.length > 0) {
+            existing.faqs = srv.faqs.map(f => ({
+              question: f.questionBn || f.question,
+              answer: f.answerBn || f.answer
+            }));
+          }
+          if (srv.updatedAt || srv.publishedAt) {
+            existing.lastmod = srv.updatedAt || srv.publishedAt || existing.lastmod;
+          }
         }
       }
       continue;
@@ -324,7 +327,10 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
         { name: 'Service Areas', path: '/service-areas' },
         { name: area.areaName, path: `/service-areas/${area.slug}` }
       ],
-      serviceType: `Water Tank Cleaning Service in ${area.areaName}`,
+      serviceType:
+        area.slug === 'dhaka'
+          ? 'Dhaka Neighbourhood Water Tank & Pipeline Cleaning Coverage'
+          : `Water Tank Cleaning Service in ${area.areaName}`,
       ogImage: content.ogImage || content.heroImage,
       ogImageAlt: content.ogImageAlt || content.heroImageAlt,
       lastmod: area.updatedAt || area.publishedAt || null,
@@ -738,14 +744,8 @@ export function renderRouteHtmlFromTemplate(
   );
   html = html.replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/?>\s*/gi, '');
   html = html.replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>\s*/gi, '');
-  if (indexingDisabled) {
-    html = html.replace(/<link\s+rel="canonical"\s+href=".*?"\s*\/?>\s*/i, '');
-  } else {
-    html = html.replace(
-      /<link\s+rel="canonical"\s+href=".*?"\s*\/?>/i,
-      `<link rel="canonical" href="${escapeAttr(canonicalUrl)}" />`
-    );
-  }
+  // Strip ALL existing canonical tags so strictly 1 canonical tag is emitted on indexable pages (0 on noindex)
+  html = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>\s*/gi, '');
   html = html.replace(
     /<meta\s+property="og:type"\s+content=".*?"\s*\/?>/i,
     `<meta property="og:type" content="${ogType}" />`
@@ -787,10 +787,14 @@ export function renderRouteHtmlFromTemplate(
     `<meta name="twitter:image:alt" content="${escapeAttr(ogAlt)}" />`
   );
 
-  // Inject robots + GSC / Bing Webmaster verification tags if configured
-  const extraMetaTags: string[] = [
+  // Inject single canonical (when indexable) + robots + verification tags cleanly before </head>
+  const extraMetaTags: string[] = [];
+  if (!indexingDisabled) {
+    extraMetaTags.push(`<link rel="canonical" href="${escapeAttr(canonicalUrl)}" />`);
+  }
+  extraMetaTags.push(
     `<meta name="robots" content="${indexingDisabled ? 'noindex, nofollow' : 'index, follow'}" />`
-  ];
+  );
   if (biz?.googleSiteVerification?.trim()) {
     extraMetaTags.push(
       `<meta name="google-site-verification" content="${escapeAttr(biz.googleSiteVerification.trim())}" />`
@@ -919,22 +923,32 @@ export function renderRouteHtmlFromTemplate(
     schemaEntries.push({ id: 'jsonld-blog-posting', data: blogPosting });
   }
 
-  // Strip secondary managed jsonld-* blocks (preserve unrelated third-party scripts) before injecting current route schemas
+  // Strip ALL existing JSON-LD scripts across the document so zero duplicate JSON-LD blocks can survive in SSR HTML
   html = html.replace(
-    /<script\s+id="jsonld-(?:breadcrumbs|service|faq|blog-posting)"[^>]*>[\s\S]*?<\/script>\s*/gi,
+    /<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi,
     ''
   );
 
+  // Deduplicate schemaEntries by id before emitting
+  const seenSchemaIds = new Set<string>();
+  const uniqueSchemaEntries = schemaEntries.filter((entry) => {
+    if (seenSchemaIds.has(entry.id)) return false;
+    seenSchemaIds.add(entry.id);
+    return true;
+  });
+
   const schemasMarkup = indexingDisabled
     ? ''
-    : schemaEntries
+    : uniqueSchemaEntries
         .map(
           entry =>
-            `\n    <script id="${entry.id}" type="application/ld+json">\n    ${safeJsonForHtmlScript(entry.data, true).replace(/\n/g, '\n    ')}\n    </script>`
+            `    <script id="${entry.id}" type="application/ld+json">\n    ${safeJsonForHtmlScript(entry.data, true).replace(/\n/g, '\n    ')}\n    </script>`
         )
         .join('\n');
 
-  html = html.replace(/<script\s+id="jsonld-local-business"[^>]*>[\s\S]*?<\/script>/i, schemasMarkup);
+  if (schemasMarkup) {
+    html = html.replace('</head>', `${schemasMarkup}\n  </head>`);
+  }
 
   const rootBody = renderedRootHtmlOverride || renderCrawlableBody(route, dataset, baseUrl);
   html = html.replace(/<div\s+id="root">[\s\S]*?<\/div>/i, `<div id="root">${rootBody}</div>`);
@@ -1032,11 +1046,11 @@ export function render404HtmlFromTemplate(
     /<meta\s+name="description"\s+content=".*?"\s*\/?>/i,
     '<meta name="description" content="Requested page could not be found on SUNVILOZ CLEAN CARE." />'
   );
-  html = html.replace(/<link\s+rel="canonical"\s+href=".*?"\s*\/?>\s*/i, '');
+  html = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>\s*/gi, '');
   html = html.replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/?>\s*/gi, '');
   html = html.replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>\s*/gi, '');
   html = html.replace(
-    /<script\s+id="jsonld-(?:local-business|breadcrumbs|service|faq|blog-posting)"[^>]*>[\s\S]*?<\/script>\s*/gi,
+    /<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi,
     ''
   );
   html = html.replace('</head>', '  <meta name="robots" content="noindex, nofollow" />\n</head>');
@@ -1080,11 +1094,11 @@ export function render503HtmlFromTemplate(
     /<meta\s+name="description"\s+content=".*?"\s*\/?>/i,
     '<meta name="description" content="This page is temporarily unavailable while reconnecting to the content database. Please retry shortly." />'
   );
-  html = html.replace(/<link\s+rel="canonical"\s+href=".*?"\s*\/?>\s*/i, '');
+  html = html.replace(/<link\b[^>]*\brel=["']canonical["'][^>]*>\s*/gi, '');
   html = html.replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/?>\s*/gi, '');
   html = html.replace(/<meta\s+name="robots"\s+content="[^"]*"\s*\/?>\s*/gi, '');
   html = html.replace(
-    /<script\s+id="jsonld-(?:local-business|breadcrumbs|service|faq|blog-posting)"[^>]*>[\s\S]*?<\/script>\s*/gi,
+    /<script\b[^>]*\btype=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi,
     ''
   );
   html = html.replace('</head>', '  <meta name="robots" content="noindex, nofollow" />\n</head>');

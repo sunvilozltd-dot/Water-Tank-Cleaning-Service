@@ -160,10 +160,12 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
     .filter(s => s.id !== service.id && s.is_active !== false)
     .slice(0, 3);
 
+  const resolvedRouteSlug = slug === 'water-pipeline-cleaning' ? 'water-pipeline-cleaning' : service.slug;
+
   const breadcrumbsList = [
     { name: lang === 'bn' ? 'হোম' : 'Home', path: '/' },
     { name: lang === 'bn' ? 'সার্ভিসসমূহ' : 'Services', path: '/services' },
-    { name: title, path: `/services/${service.slug}` }
+    { name: title, path: `/services/${resolvedRouteSlug}` }
   ];
 
   const structuredFaqs = faqs.map(f => ({
@@ -176,8 +178,8 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
       <SeoHead
         title={service.metaTitle || `${title} | SUNVILOZ CLEAN CARE`}
         description={stripHtmlToPlainText(service.metaDesc || service.shortDesc || description || '')}
-        canonicalPath={`/services/${service.slug}`}
-        canonicalUrl={`https://sunvilozcleancare.com/services/${service.slug}`}
+        canonicalPath={`/services/${resolvedRouteSlug}`}
+        canonicalUrl={`https://sunvilozcleancare.com/services/${resolvedRouteSlug}`}
         ogType="service"
         ogImage={service.image || undefined}
         ogImageAlt={title}
@@ -193,7 +195,7 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
       <Breadcrumbs 
         items={[
           { label: lang === 'bn' ? 'সার্ভিসসমূহ' : 'Services', href: '/services' },
-          { label: title, href: `/services/${service.slug}` }
+          { label: title, href: `/services/${resolvedRouteSlug}` }
         ]} 
       />
 

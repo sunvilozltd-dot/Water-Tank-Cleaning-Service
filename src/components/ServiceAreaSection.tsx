@@ -22,6 +22,10 @@ import {
   readSnapshotZonesAndAreas
 } from '../services/zoneContentService';
 import { isSupabaseConfigured } from '../utils/supabaseClient';
+import {
+  resolveAuthoritativeHotline,
+  resolveAuthoritativeHotlineDisplay
+} from '../seo/seoResolver';
 import { trackEvent, trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
 
 interface ServiceAreaSectionProps {
@@ -88,13 +92,15 @@ export const ServiceAreaSection: React.FC<ServiceAreaSectionProps> = ({
 
   const visibleZones = zones.filter(z => z.isVisible);
   const visibleZoneAreas = zoneAreas.filter(a => a.isVisible);
-  const coreCitySlugs = ['dhaka', 'narayanganj', 'gazipur', 'savar'];
+  // Always display the 4 confirmed service-area landing pages with descriptive anchor text
   const coreCityLinks = [
-    { slug: 'dhaka', bn: 'ঢাকা', en: 'Dhaka' },
-    { slug: 'narayanganj', bn: 'নারায়ণগঞ্জ', en: 'Narayanganj' },
-    { slug: 'gazipur', bn: 'গাজীপুর', en: 'Gazipur' },
-    { slug: 'savar', bn: 'সাভার', en: 'Savar' }
-  ].filter(c => visibleZoneAreas.some(a => a.slug === c.slug) || (!loadedFromDb && !isSupabaseConfigured() && coreCitySlugs.includes(c.slug)));
+    { slug: 'dhaka', bn: 'ঢাকা সার্ভিস এরিয়া', en: 'Dhaka Service Areas' },
+    { slug: 'gazipur', bn: 'গাজীপুর ট্যাংক ক্লিনিং', en: 'Gazipur Tank Cleaning' },
+    { slug: 'narayanganj', bn: 'নারায়ণগঞ্জ ট্যাংক ক্লিনিং', en: 'Narayanganj Tank Cleaning' },
+    { slug: 'savar', bn: 'সাভার ট্যাংক ক্লিনিং', en: 'Savar Tank Cleaning' }
+  ];
+  const hotlineE164 = resolveAuthoritativeHotline(business.phone);
+  const hotlineDisplay = resolveAuthoritativeHotlineDisplay(business.displayPhone, business.phone);
 
   const handleNavigate = (path: string) => {
     if (onNavigate) {
@@ -199,7 +205,7 @@ export const ServiceAreaSection: React.FC<ServiceAreaSectionProps> = ({
               : 'Providing professional water tank and pipeline cleaning services for homes, apartment buildings, and commercial establishments across Dhaka, Narayanganj, Gazipur, and Savar.'}
           </p>
 
-          {/* 4 Core Cities Quick Navigation Strip */}
+          {/* 4 Confirmed Service Areas Quick Navigation Strip */}
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             {coreCityLinks.map((city) => (
               <a
@@ -210,12 +216,24 @@ export const ServiceAreaSection: React.FC<ServiceAreaSectionProps> = ({
                   e.preventDefault();
                   handleNavigate(`/service-areas/${city.slug}`);
                 }}
-                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E8F5F3] border border-[#0D9488]/30 text-xs font-bold text-[#123047] hover:text-[#0D9488] transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#E8F5F3] border border-[#0D9488]/30 text-xs font-bold text-[#123047] hover:text-[#0D9488] transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
               >
                 <MapPin className="w-3.5 h-3.5 text-[#0D9488]" aria-hidden="true" />
                 <span>{lang === 'bn' ? city.bn : city.en}</span>
               </a>
             ))}
+            <a
+              href="/service-areas"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                handleNavigate('/service-areas');
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#123047] hover:bg-[#0f2638] text-white text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+            >
+              <span>{lang === 'bn' ? 'সকল সার্ভিস এরিয়া দেখুন' : 'All Service Areas'}</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
           </div>
         </div>
 
@@ -365,12 +383,12 @@ export const ServiceAreaSection: React.FC<ServiceAreaSectionProps> = ({
                     ) : (
                       <>
                         <a
-                          href={`tel:${business.phone}`}
+                          href={`tel:${hotlineE164}`}
                           onClick={() => trackPhoneClick({ source: 'unlisted_area_check' })}
                           className="min-h-[36px] py-1.5 px-3.5 rounded-lg bg-[#123047] hover:bg-[#0f2638] text-white font-bold text-xs shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                         >
                           <Phone className="w-3.5 h-3.5 text-[#38BDF8]" />
-                          <span>{lang === 'bn' ? `সরাসরি কল করুন (${business.displayPhone})` : `Call Direct (${business.displayPhone})`}</span>
+                          <span>{lang === 'bn' ? `সরাসরি কল করুন (${hotlineDisplay})` : `Call Direct (${hotlineDisplay})`}</span>
                         </a>
                         <a
                           href={`https://wa.me/${rawWhatsapp}?text=${encodeURIComponent(`আসসালামু আলাইকুম। আমি ${checkResult.name} এলাকা থেকে বলছি। এখানে পানির ট্যাংক পরিষ্কার সার্ভিসের কোটেশন জানতে চাই।`)}`}
@@ -430,7 +448,7 @@ export const ServiceAreaSection: React.FC<ServiceAreaSectionProps> = ({
               <span>{lang === 'bn' ? 'সরাসরি হেল্পলাইন' : 'Direct Service Hotline'}</span>
             </span>
             <h3 className="text-xl sm:text-2xl font-black text-white font-mono">
-              {business.displayPhone}
+              {hotlineDisplay}
             </h3>
             <p className="text-xs text-slate-300 max-w-md">
               {lang === 'bn' 
@@ -441,7 +459,7 @@ export const ServiceAreaSection: React.FC<ServiceAreaSectionProps> = ({
 
           <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
             <a
-              href={`tel:${business.phone}`}
+              href={`tel:${hotlineE164}`}
               onClick={() => trackPhoneClick({ source: 'service_area_bottom' })}
               className="min-h-[44px] py-3 px-6 rounded-xl bg-white hover:bg-slate-100 text-[#123047] font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
             >

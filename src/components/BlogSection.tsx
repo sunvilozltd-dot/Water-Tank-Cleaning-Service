@@ -43,15 +43,35 @@ export const BlogSection: React.FC<BlogSectionProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Section Header */}
-        <div className="mb-8">
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#E8F5F3] text-[#0D9488] text-xs font-bold uppercase tracking-wider mb-2 border border-[#0D9488]/30">
-            <BookOpen className="w-3.5 h-3.5 text-[#0D9488]" />
-            <span>{lang === 'bn' ? 'পানি সুরক্ষা ও স্বাস্থ্য সচেতনতা' : 'Water Hygiene & Safety'}</span>
+        <div className="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#E8F5F3] text-[#0D9488] text-xs font-bold uppercase tracking-wider mb-2 border border-[#0D9488]/30">
+              <BookOpen className="w-3.5 h-3.5 text-[#0D9488]" />
+              <span>{lang === 'bn' ? 'পানি সুরক্ষা ও স্বাস্থ্য সচেতনতা' : 'Water Hygiene & Safety'}</span>
+            </div>
+            <h2 id="blog-heading" className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight">
+              Tips &amp; Guides
+            </h2>
+            <div className="w-16 h-1 bg-[#0D9488] mt-2.5 rounded-full" aria-hidden="true" />
           </div>
-          <h2 id="blog-heading" className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight">
-            Tips &amp; Guides
-          </h2>
-          <div className="w-16 h-1 bg-[#0D9488] mt-2.5 rounded-full" aria-hidden="true" />
+
+          <a
+            href="/blog"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              if (onNavigate) {
+                onNavigate('/blog');
+              } else if (typeof window !== 'undefined') {
+                window.history.pushState({}, '', '/blog');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }
+            }}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#0F766E] hover:text-[#123047] transition-colors self-start sm:self-end"
+          >
+            <span>{lang === 'bn' ? 'সকল পানির ট্যাংক গাইড দেখুন' : 'View All Tank & Pipeline Guides'}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </a>
         </div>
 
         {/* Category Filter Pills */}

@@ -485,6 +485,72 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
           </section>
         )}
 
+        {/* Related Services & Confirmed Coverage Areas Internal Links */}
+        <section
+          aria-label={lang === 'bn' ? 'সম্পর্কিত সার্ভিস ও সার্ভিস এরিয়া' : 'Related Services & Service Areas'}
+          className="bg-white rounded-3xl border border-[#E2E8F0] p-5 sm:p-6 shadow-2xs space-y-4"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#123047] mb-2.5">
+                {lang === 'bn' ? 'সম্পর্কিত ক্লিনিং সার্ভিসসমূহ' : 'Related Cleaning Services'}
+              </h2>
+              <ul className="flex flex-wrap gap-2">
+                {[
+                  { href: '/services/water-tank-cleaning', bn: 'পানির ট্যাংক পরিষ্কার সার্ভিস', en: 'Water Tank Cleaning' },
+                  { href: '/services/overhead-tank-cleaning', bn: 'ওভারহেড ট্যাংক পরিষ্কার', en: 'Overhead Tank Cleaning' },
+                  { href: '/services/underground-water-tank-cleaning', bn: 'রিজার্ভ ট্যাংক পরিষ্কার', en: 'Underground Tank Cleaning' },
+                  { href: '/services/pipeline-cleaning', bn: 'পানির পাইপলাইন পরিষ্কার', en: 'Water Pipeline Cleaning' }
+                ].map((srv) => (
+                  <li key={srv.href}>
+                    <a
+                      href={srv.href}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        handleNavigate(srv.href);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F5FAFC] hover:bg-[#E8F5F3] border border-[#E2E8F0] hover:border-[#0D9488]/40 text-xs font-semibold text-[#123047] hover:text-[#0F766E] transition-colors"
+                    >
+                      <span>{lang === 'bn' ? srv.bn : srv.en}</span>
+                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <h2 className="text-sm font-extrabold text-[#123047] mb-2.5">
+                {lang === 'bn' ? 'আমাদের সার্ভিস এরিয়া' : 'Confirmed Coverage Areas'}
+              </h2>
+              <ul className="flex flex-wrap gap-2">
+                {[
+                  { href: '/service-areas/dhaka', bn: 'ঢাকা সার্ভিস এরিয়া', en: 'Dhaka Service Areas' },
+                  { href: '/service-areas/gazipur', bn: 'গাজীপুর ট্যাংক ক্লিনিং', en: 'Gazipur Tank Cleaning' },
+                  { href: '/service-areas/narayanganj', bn: 'নারায়ণগঞ্জ ট্যাংক ক্লিনিং', en: 'Narayanganj Tank Cleaning' },
+                  { href: '/service-areas/savar', bn: 'সাভার ট্যাংক ক্লিনিং', en: 'Savar Tank Cleaning' },
+                  { href: '/service-areas', bn: 'সকল এলাকা দেখুন', en: 'All Service Areas' }
+                ].map((area) => (
+                  <li key={area.href}>
+                    <a
+                      href={area.href}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        handleNavigate(area.href);
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F5FAFC] hover:bg-[#E8F5F3] border border-[#E2E8F0] hover:border-[#0D9488]/40 text-xs font-semibold text-[#0F766E] hover:text-[#123047] transition-colors"
+                    >
+                      <span>{lang === 'bn' ? area.bn : area.en}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
         {/* Service Booking & Inquiry Banner */}
         <div className="bg-[#123047] rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 text-center md:text-left">
@@ -503,14 +569,29 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto shrink-0">
-            <button
-              type="button"
-              onClick={() => onOpenQuoteModal ? onOpenQuoteModal('Water Tank Cleaning Service') : handleNavigate('/get-quote')}
-              className="px-5 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-xs sm:text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-            >
-              <span>{lang === 'bn' ? 'তাৎক্ষণিক কোটেশন নিন' : 'Get Free Quote'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            {onOpenQuoteModal ? (
+              <button
+                type="button"
+                onClick={() => onOpenQuoteModal('Water Tank Cleaning Service')}
+                className="px-5 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-xs sm:text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+              >
+                <span>{lang === 'bn' ? 'তাৎক্ষণিক কোটেশন নিন' : 'Get Free Quote'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <a
+                href="/get-quote"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleNavigate('/get-quote');
+                }}
+                className="px-5 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-xs sm:text-sm shadow-lg transition-all flex items-center justify-center gap-2"
+              >
+                <span>{lang === 'bn' ? 'তাৎক্ষণিক কোটেশন নিন' : 'Get Free Quote'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+            )}
             <a
               href={`tel:${business.phone}`}
               className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 border border-white/20"

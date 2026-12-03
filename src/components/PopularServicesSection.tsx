@@ -188,6 +188,7 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                     {/* Details Link */}
                     <a
                       href={`/services/${service.slug}`}
+                      aria-label={lang === 'bn' ? `${title} বিস্তারিত দেখুন` : `View details for ${title}`}
                       onClick={(e) => {
                         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                         e.preventDefault();
@@ -195,8 +196,8 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                       }}
                       className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F5FAFC] hover:bg-[#E8F5F3] text-[#123047] border border-[#E2E8F0] font-semibold text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
                     >
-                      <span>{lang === 'bn' ? 'বিস্তারিত' : 'Details'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>{lang === 'bn' ? 'বিস্তারিত দেখুন' : 'View Details'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                     </a>
 
                     {/* WhatsApp button: #25D366 */}
@@ -216,6 +217,40 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
               </article>
             );
           })}
+        </div>
+
+        {/* Descriptive Internal Links to Service Hub Pages */}
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+          <a
+            href="/services/water-tank-cleaning"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              handleNavigateDetail('water-tank-cleaning');
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#E8F5F3] text-[#123047] hover:text-[#0F766E] border border-[#CBD5E1] text-xs sm:text-sm font-bold transition-colors"
+          >
+            <span>{lang === 'bn' ? 'সম্পূর্ণ পানির ট্যাংক পরিষ্কার সার্ভিস গাইড' : 'Complete Water Tank Cleaning Service Guide'}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </a>
+          <a
+            href="/services"
+            onClick={(e) => {
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+              e.preventDefault();
+              if (onNavigate) {
+                onNavigate('/services');
+              } else if (typeof window !== 'undefined') {
+                window.history.pushState({}, '', '/services');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+                window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#123047] hover:bg-[#0f2638] text-white text-xs sm:text-sm font-bold transition-colors"
+          >
+            <span>{lang === 'bn' ? 'সকল পরিষ্কার সার্ভিস দেখুন' : 'Explore All Cleaning Services'}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </a>
         </div>
       </div>
     </section>

@@ -145,7 +145,7 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
       } else if (currentPath === '/pipeline-cleaning-service') {
         window.history.replaceState(null, '', '/services/pipeline-cleaning');
         setCurrentPath('/services/pipeline-cleaning');
-      } else if (currentPath === '/services/pipe-line-cleaning' || currentPath === '/services/water-pipeline-cleaning') {
+      } else if (currentPath === '/services/pipe-line-cleaning') {
         window.history.replaceState(null, '', '/services/pipeline-cleaning');
         setCurrentPath('/services/pipeline-cleaning');
       } else if (currentPath === '/services/underground-tank-cleaning') {

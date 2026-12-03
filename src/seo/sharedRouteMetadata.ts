@@ -24,9 +24,9 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     '/': {
       title: DEFAULT_HOME_SEO_TITLE,
       description: DEFAULT_HOME_SEO_DESCRIPTION,
-      h1: 'ঢাকায় প্রফেশনাল ওয়াটার ট্যাংক ও পাইপলাইন পরিষ্কার সার্ভিস — Water Tank Cleaning Service in Dhaka',
+      h1: 'ঢাকায় পানির ট্যাংক পরিষ্কার সার্ভিস',
       summary:
-        'ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভার জুড়ে আবাসিক ভবন, অ্যাপার্টমেন্ট ও বাণিজ্যিক স্থাপনায় ছাদের ওভারহেড ট্যাংক, আন্ডারগ্রাউন্ড রিজার্ভার ও পানির পাইপলাইন আধুনিক মেকানাইজড রোটারি ওয়াটার জেট এবং ফুড-গ্রেড স্যানিটাইজারে পরিষ্কার সেবা।',
+        'ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে ওভারহেড ট্যাংক, রিজার্ভ ট্যাংক ও পানির পাইপলাইন পরিষ্কারের সেবা।',
       breadcrumbs: [{ name: 'Home', path: '/' }],
       ogType: 'website',
       priority: 1.0,
@@ -62,6 +62,22 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
       ogType: 'service',
       serviceType: 'Water Pipeline Cleaning Service',
       priority: 0.9,
+      changefreq: 'weekly'
+    },
+    '/services/water-pipeline-cleaning': {
+      title: 'Water Pipeline Cleaning Service in Dhaka | পানির পাইপলাইন পরিষ্কার | SUNVILOZ CLEAN CARE',
+      description: `দেয়াল বা টাইলস না ভেঙে পানির পাইপলাইন পরিষ্কার ও হাইড্রো-পালস ফ্লাশিং সার্ভিস ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে। কল: ${phoneDisplay}।`,
+      h1: 'ওয়াটার পাইপলাইন পরিষ্কার ও ফ্লাশিং সার্ভিস (Water Pipeline Cleaning Service)',
+      summary:
+        'বাসাবাড়ি ও ভবনের পানির পাইপলাইনে জমে থাকা আয়রন, মরিচা ও কাদা দেয়াল না ভেঙে হাইড্রো-পালস ফ্লাশিংয়ের মাধ্যমে পরিষ্কার।',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'Services', path: '/services' },
+        { name: 'Water Pipeline Cleaning', path: '/services/water-pipeline-cleaning' }
+      ],
+      ogType: 'service',
+      serviceType: 'Water Pipeline Cleaning Service',
+      priority: 0.85,
       changefreq: 'weekly'
     },
     '/services/overhead-tank-cleaning': {

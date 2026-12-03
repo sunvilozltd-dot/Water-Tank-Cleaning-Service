@@ -2,6 +2,10 @@ import React from 'react';
 import { Phone, MessageCircle, FileText } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import {
+  resolveAuthoritativeHotline,
+  resolveAuthoritativeHotlineDisplay
+} from '../seo/seoResolver';
 import { trackEvent, trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
 
 interface MobileStickyBarProps {
@@ -20,6 +24,8 @@ export const MobileStickyBar: React.FC<MobileStickyBarProps> = ({
     return null;
   }
 
+  const hotlineE164 = resolveAuthoritativeHotline(business.phone);
+  const hotlineDisplay = resolveAuthoritativeHotlineDisplay(business.displayPhone, business.phone);
   const rawWhatsapp = (business.whatsappNumber || '8801609999612').replace(/[^0-9]/g, '');
   const inquiryMsg = 'আসসালামু আলাইকুম। আমি Water Tank Cleaning Service নিতে আগ্রহী। আমার এলাকা: ঢাকা। অনুগ্রহ করে সার্ভিসের মূল্য ও বুকিং প্রক্রিয়া জানাবেন।';
   const whatsappUrl = `https://wa.me/${rawWhatsapp}?text=${encodeURIComponent(inquiryMsg)}`;
@@ -33,10 +39,10 @@ export const MobileStickyBar: React.FC<MobileStickyBarProps> = ({
 
         {/* 1. Direct Phone Call */}
         <a
-          href={`tel:${business.phone}`}
+          href={`tel:${hotlineE164}`}
           onClick={() => trackPhoneClick({ source: 'mobile_sticky_bar' })}
           className="flex items-center justify-center gap-1 min-h-[44px] py-2 px-1 rounded-xl bg-[#123047] hover:bg-[#0f2638] text-white font-bold text-[11px] transition-colors active:scale-95 focus-visible:outline-2 focus-visible:outline-[#123047]"
-          aria-label={`সরাসরি কল করুন ${business.displayPhone}`}
+          aria-label={`সরাসরি কল করুন ${hotlineDisplay}`}
         >
           <Phone className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
           <span className="truncate">{lang === 'bn' ? 'সরাসরি কল করুন' : 'Call Now'}</span>

@@ -41,11 +41,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <main className="min-h-screen bg-transparent text-white flex flex-col">
-      {/* Semantic H1 for search engines and accessibility without altering hero visual design */}
-      <h1 className="sr-only">
-        Water Tank Cleaning Service in Dhaka, Narayanganj, Gazipur &amp; Savar — SUNVILOZ CLEAN CARE
-      </h1>
-
       <SeoHead
         canonicalPath="/"
         canonicalUrl="https://sunvilozcleancare.com/"

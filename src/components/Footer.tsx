@@ -429,21 +429,29 @@ export const Footer: React.FC<FooterProps> = ({
             </p>
             
             <div className="flex items-center gap-4 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setModalPolicy('privacy')}
+              <a
+                href="/privacy-policy"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleLink('/privacy-policy');
+                }}
                 className="hover:text-[#38BDF8] transition-colors cursor-pointer"
               >
                 Privacy Policy
-              </button>
+              </a>
               <span aria-hidden="true">•</span>
-              <button
-                type="button"
-                onClick={() => setModalPolicy('terms')}
+              <a
+                href="/terms"
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  handleLink('/terms');
+                }}
                 className="hover:text-[#38BDF8] transition-colors cursor-pointer"
               >
-                Terms & Conditions
-              </button>
+                Terms &amp; Conditions
+              </a>
               <span aria-hidden="true">•</span>
               {/* Cookie Preferences & Consent Withdrawal Button */}
               <button

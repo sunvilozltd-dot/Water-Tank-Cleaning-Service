@@ -2,6 +2,7 @@ import React from 'react';
 import { useHomepageCms } from '../context/HomepageCmsContext';
 import { useSsrHomepageSections } from '../context/SsrHomepageSectionsContext';
 import { Hero } from './Hero';
+import { HomeIntroSection } from './HomeIntroSection';
 import { RunningSpecialOffers } from './RunningSpecialOffers';
 import { PopularServicesSection } from './PopularServicesSection';
 import { WaterWaveDivider } from './WaterWaveDivider';
@@ -78,8 +79,11 @@ export const HomepageDynamicRenderer: React.FC<HomepageDynamicRendererProps> = (
   // Standard ordered homepage flow strictly respecting existing layout and visual hierarchy:
   const renderStandardHomepage = () => (
     <>
-      {/* 1. Hero Section (Eager above-the-fold) */}
+      {/* 1. Hero Section (Eager above-the-fold, videos kept free of text overlays) */}
       <Hero onOpenQuoteModal={() => onOpenQuoteModal()} />
+
+      {/* 1b. Visible Homepage H1, Supporting Coverage Line & Contact CTAs */}
+      <HomeIntroSection onOpenQuoteModal={onOpenQuoteModal} onNavigate={onNavigate} />
 
       {/* 2. Running Special Offers (Eager above-the-fold) */}
       <RunningSpecialOffers onNavigate={onNavigate} />
@@ -105,7 +109,7 @@ export const HomepageDynamicRenderer: React.FC<HomepageDynamicRendererProps> = (
               <SmartQuote />
             </div>
           </section>
-          <ServiceArea />
+          <ServiceArea onNavigate={onNavigate} />
           <Blog onNavigate={onNavigate} onOpenPostModal={onOpenBlogModal} />
           <WaterWaveDivider variant="crest" fillColor="#123047" />
           <FinalCta onOpenQuoteModal={onOpenQuoteModal} />
@@ -135,6 +139,7 @@ export const HomepageDynamicRenderer: React.FC<HomepageDynamicRendererProps> = (
             return (
               <React.Fragment key={section.id}>
                 <Hero onOpenQuoteModal={() => onOpenQuoteModal()} />
+                <HomeIntroSection onOpenQuoteModal={onOpenQuoteModal} onNavigate={onNavigate} />
                 <RunningSpecialOffers onNavigate={onNavigate} />
               </React.Fragment>
             );
@@ -195,7 +200,7 @@ export const HomepageDynamicRenderer: React.FC<HomepageDynamicRendererProps> = (
           case 'reviews':
             return wrapLazy(<Reviews key={section.id} />);
           case 'areas':
-            return wrapLazy(<ServiceArea key={section.id} />);
+            return wrapLazy(<ServiceArea key={section.id} onNavigate={onNavigate} />);
           case 'blog':
             return wrapLazy(<Blog key={section.id} onNavigate={onNavigate} onOpenPostModal={onOpenBlogModal} />);
           case 'cta':

@@ -138,12 +138,14 @@ export const SeoHead: React.FC<SeoProps> = ({
     upsertMetaByName('description', metaDesc);
     upsertMetaByName('robots', effectiveNoIndex ? 'noindex, nofollow' : 'index, follow');
 
-    // 2. Canonical (omit on noindex routes such as 404/draft preview) & strip invalid single-URL hreflang
-    const existingCanonical = document.querySelector('link[rel="canonical"]');
+    // 2. Canonical (strictly one tag on indexable routes, zero on noindex routes) & strip invalid single-URL hreflang
+    const allCanonicals = Array.from(document.querySelectorAll('link[rel="canonical"]'));
     if (effectiveNoIndex) {
-      if (existingCanonical) existingCanonical.remove();
+      allCanonicals.forEach(tag => tag.remove());
     } else {
-      let canonicalTag = existingCanonical;
+      let canonicalTag = allCanonicals[0] || null;
+      // Remove any duplicate canonical tags so strictly 1 remains
+      allCanonicals.slice(1).forEach(tag => tag.remove());
       if (!canonicalTag) {
         canonicalTag = document.createElement('link');
         canonicalTag.setAttribute('rel', 'canonical');
@@ -297,13 +299,33 @@ export const SeoHead: React.FC<SeoProps> = ({
       }
     }
 
-    const syncJsonLd = (id: string, data: object | null) => {
-      const existing = document.getElementById(id) as HTMLScriptElement | null;
-      if (!data) {
-        if (existing) existing.remove();
+    const managedJsonLdIds = new Set([
+      'jsonld-local-business',
+      'jsonld-breadcrumbs',
+      'jsonld-service',
+      'jsonld-faq',
+      'jsonld-blog-posting'
+    ]);
+
+    // Remove unmanaged or duplicate JSON-LD script tags so rendered HTML never contains duplicates
+    const seenIds = new Set<string>();
+    document.querySelectorAll('script[type="application/ld+json"]').forEach((node) => {
+      const nodeId = node.id?.trim() || '';
+      if (!nodeId || !managedJsonLdIds.has(nodeId) || seenIds.has(nodeId)) {
+        node.remove();
         return;
       }
-      let script = existing;
+      seenIds.add(nodeId);
+    });
+
+    const syncJsonLd = (id: string, data: object | null) => {
+      const matching = Array.from(document.querySelectorAll(`script[id="${id}"]`)) as HTMLScriptElement[];
+      if (!data) {
+        matching.forEach(el => el.remove());
+        return;
+      }
+      let script = matching[0] || null;
+      matching.slice(1).forEach(el => el.remove());
       if (!script) {
         script = document.createElement('script');
         script.id = id;

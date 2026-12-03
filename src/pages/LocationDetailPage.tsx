@@ -22,6 +22,10 @@ import { useSiteConfig } from '../context/SiteConfigContext';
 import { SITE_DOMAIN } from '../config/siteDomain';
 import { trackEvent, trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
 import { isSupabaseConfigured } from '../utils/supabaseClient';
+import {
+  resolveAuthoritativeHotline,
+  resolveAuthoritativeHotlineDisplay
+} from '../seo/seoResolver';
 import { usePortfolioProjects, isPublicPublishedCaseStudy } from '../utils/portfolioStore';
 import {
   MapPin,
@@ -249,12 +253,18 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
     );
   });
 
+  const isDhakaCityPage = resolvedArea.slug === 'dhaka';
   const seoTitle =
     content.seoTitle || content.title || `${resolvedArea.areaName} Water Tank Cleaning Service | SUNVILOZ CLEAN CARE`;
   const seoDescription =
     content.metaDesc ||
     stripHtmlToPlainText(content.intro) ||
     `Professional overhead, underground reserve tank & pipeline cleaning service in ${resolvedArea.areaName}.`;
+  const cleanEnHeading = (content.title || '').replace(/\s*\|\s*SUNVILOZ(?:\s+CLEAN\s+CARE)?\s*$/i, '').trim() ||
+    (isDhakaCityPage ? 'Dhaka Service Areas & Neighbourhood Coverage' : `Water Tank Cleaning Service in ${resolvedArea.areaName}`);
+  const visibleHeading = lang === 'bn' ? (content.titleBn || cleanEnHeading) : cleanEnHeading;
+  const hotlineE164 = resolveAuthoritativeHotline(business.phone);
+  const hotlineDisplay = resolveAuthoritativeHotlineDisplay(business.displayPhone, business.phone);
 
   return (
     <main className="min-h-screen bg-transparent text-[#172B3A] py-8 px-4 sm:px-6 max-w-7xl mx-auto space-y-12">
@@ -269,7 +279,9 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
         ogImageAlt={content.ogImageAlt}
         noIndex={allowDraftPreview}
         serviceSchema={{
-          name: `Water Tank Cleaning Service in ${resolvedArea.areaName}`,
+          name: isDhakaCityPage
+            ? 'Dhaka Neighbourhood Water Tank & Pipeline Cleaning Coverage'
+            : `Water Tank Cleaning Service in ${resolvedArea.areaName}`,
           serviceType: 'Water Tank & Pipeline Cleaning Service',
           description: seoDescription
         }}
@@ -307,7 +319,7 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#123047] tracking-tight leading-tight">
-            {lang === 'bn' ? content.titleBn || content.title : content.title}
+            {visibleHeading}
           </h1>
 
           {introHtml && (
@@ -315,6 +327,44 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
               className="text-sm sm:text-base text-[#64748B] leading-relaxed max-w-3xl"
               dangerouslySetInnerHTML={{ __html: introHtml }}
             />
+          )}
+
+          {isDhakaCityPage && (
+            <p className="text-xs sm:text-sm text-[#475569] leading-relaxed max-w-3xl">
+              {lang === 'bn' ? (
+                <>
+                  সম্পূর্ণ কাজের ধাপ, ভিডিও ও তাৎক্ষণিক বুকিংয়ের জন্য আমাদের মূল{' '}
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      handleNavigate('/');
+                    }}
+                    className="font-bold text-[#0F766E] underline underline-offset-2 hover:text-[#123047]"
+                  >
+                    ঢাকায় পানির ট্যাংক পরিষ্কার সার্ভিস
+                  </a>{' '}
+                  পেজ দেখুন।
+                </>
+              ) : (
+                <>
+                  Looking for full cleaning details and videos? Visit our primary{' '}
+                  <a
+                    href="/"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      handleNavigate('/');
+                    }}
+                    className="font-bold text-[#0F766E] underline underline-offset-2 hover:text-[#123047]"
+                  >
+                    Water Tank Cleaning Service in Dhaka
+                  </a>{' '}
+                  page.
+                </>
+              )}
+            </p>
           )}
 
           {content.heroImage && (
@@ -342,12 +392,12 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
             </a>
 
             <a
-              href={`tel:${business.phone}`}
+              href={`tel:${hotlineE164}`}
               onClick={() => trackPhoneClick({ source: `location_${resolvedArea.slug}`, area: resolvedArea.areaName })}
               className="px-5 py-3.5 bg-[#123047] hover:bg-[#1b4363] text-white font-bold text-xs sm:text-sm rounded-xl flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
             >
               <Phone className="w-4 h-4 text-[#38BDF8]" />
-              <span>{lang === 'bn' ? `সরাসরি কল করুন (${business.displayPhone})` : `Call Direct (${business.displayPhone})`}</span>
+              <span>{lang === 'bn' ? `সরাসরি কল করুন (${hotlineDisplay})` : `Call Direct (${hotlineDisplay})`}</span>
             </a>
 
             <button

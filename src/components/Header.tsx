@@ -301,21 +301,56 @@ export const Header: React.FC<HeaderProps> = ({
               const itemLabel = lang === 'bn' ? item.labelBn : (item.labelEn || item.label);
 
               if (hasDropdown) {
+                const parentHref = resolveNavHref(item.url);
+                const isParentLink = Boolean(item.url && item.url !== '#' && item.url !== '#quote');
+                const isParentExternal = Boolean(item.openNewTab || parentHref.startsWith('http://') || parentHref.startsWith('https://'));
+
                 return (
-                  <div key={item.id} className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setActiveDropdownId(isDropdownOpen ? null : item.id)}
-                      onMouseEnter={() => setActiveDropdownId(item.id)}
-                      className={`px-3 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
-                        isDropdownOpen ? 'text-[#0D9488] bg-[#E8F5F3]' : 'text-[#172B3A] hover:text-[#0D9488] hover:bg-[#F5FAFC]'
-                      }`}
-                      aria-expanded={isDropdownOpen}
-                      aria-haspopup="true"
-                    >
-                      <span>{itemLabel}</span>
-                      <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 text-[#64748B] ${isDropdownOpen ? 'rotate-180 text-[#0D9488]' : ''}`} />
-                    </button>
+                  <div
+                    key={item.id}
+                    className="relative flex items-center"
+                    onMouseEnter={() => setActiveDropdownId(item.id)}
+                  >
+                    {isParentLink ? (
+                      <div
+                        className={`flex items-center rounded-lg transition-colors ${
+                          isDropdownOpen ? 'text-[#0D9488] bg-[#E8F5F3]' : 'text-[#172B3A] hover:text-[#0D9488] hover:bg-[#F5FAFC]'
+                        }`}
+                      >
+                        <a
+                          href={parentHref}
+                          target={isParentExternal ? '_blank' : undefined}
+                          rel={isParentExternal ? 'noopener noreferrer' : undefined}
+                          onClick={(e) => handleNavClick(item, e)}
+                          className="pl-3 pr-1 py-2 text-sm font-semibold rounded-l-lg transition-colors focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                        >
+                          {itemLabel}
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setActiveDropdownId(isDropdownOpen ? null : item.id)}
+                          className="pr-2.5 pl-1 py-2 rounded-r-lg cursor-pointer flex items-center focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                          aria-label={`${itemLabel} submenu`}
+                          aria-expanded={isDropdownOpen}
+                          aria-haspopup="true"
+                        >
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 text-[#64748B] ${isDropdownOpen ? 'rotate-180 text-[#0D9488]' : ''}`} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setActiveDropdownId(isDropdownOpen ? null : item.id)}
+                        className={`px-3 py-2 text-sm font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-1 ${
+                          isDropdownOpen ? 'text-[#0D9488] bg-[#E8F5F3]' : 'text-[#172B3A] hover:text-[#0D9488] hover:bg-[#F5FAFC]'
+                        }`}
+                        aria-expanded={isDropdownOpen}
+                        aria-haspopup="true"
+                      >
+                        <span>{itemLabel}</span>
+                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 text-[#64748B] ${isDropdownOpen ? 'rotate-180 text-[#0D9488]' : ''}`} />
+                      </button>
+                    )}
 
                     {/* Dropdown Menu Popup */}
                     {isDropdownOpen && (
@@ -430,11 +465,11 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Mobile & Tablet Action Triggers (<1024px) */}
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex items-center gap-1.5 sm:gap-2 lg:hidden">
             {headerConfig.phoneVisible && (
               <a
                 href={`tel:${headerConfig.phone}`}
-                className="hidden sm:inline-flex items-center justify-center p-2 min-h-[44px] min-w-[44px] rounded-xl bg-[#123047] text-white hover:bg-[#0f2638] transition-colors"
+                className="inline-flex items-center justify-center p-2 min-h-[42px] min-w-[42px] rounded-xl bg-[#123047] text-white hover:bg-[#0f2638] transition-colors"
                 aria-label={`Call ${headerConfig.phoneDisplay}`}
               >
                 <Phone className="w-4 h-4 text-[#38BDF8]" aria-hidden="true" />
@@ -446,7 +481,7 @@ export const Header: React.FC<HeaderProps> = ({
                 href={`https://wa.me/${headerConfig.whatsappNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(headerConfig.whatsappMessage)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden xs:inline-flex items-center justify-center p-2 min-h-[44px] min-w-[44px] rounded-xl bg-[#25D366] text-white hover:bg-[#20ba5a] transition-colors"
+                className="inline-flex items-center justify-center p-2 min-h-[42px] min-w-[42px] rounded-xl bg-[#25D366] text-white hover:bg-[#20ba5a] transition-colors"
                 aria-label="Chat on WhatsApp"
               >
                 <MessageCircle className="w-4 h-4 text-white" aria-hidden="true" />
