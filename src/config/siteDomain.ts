@@ -49,5 +49,7 @@ export const getCanonicalUrl = (path: string = '/'): string => {
 export const DEFAULT_GOOGLE_CONFIG = {
   businessProfileUrl: 'https://www.google.com/maps/place/Sunviloz+Clean+Care/@23.8267734,90.4179331,17z/data=!4m8!3m7!1s0x4caea8c73c1a3949:0x3a92e0082947d375!8m2!3d23.8267734!4d90.4179331!9m1!1b1!16s%2Fg%2F11zdmdqbwt',
   reviewsUrl: 'https://www.google.com/maps/place/Sunviloz+Clean+Care/@23.8266213,90.4190328,15z/data=!4m8!3m7!1s0x4caea8c73c1a3949:0x3a92e0082947d375!8m2!3d23.8267734!4d90.4179331!9m1!1b1!16s%2Fg%2F11zdmdqbwt?entry=ttu',
+  // Direct Google Business Profile "Ask for reviews" link (e.g., https://g.page/r/.../review) — falls back to official listing when empty
+  writeReviewUrl: '',
   directionsUrl: 'https://maps.google.com/maps/dir//Sunviloz+Clean+Care,+Dhaka/@23.8267734,90.4179331',
 };

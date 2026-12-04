@@ -24,6 +24,7 @@ export interface BlogPost {
   imageCaption?: string;
   images?: ArticleImage[];
   author: string;
+  technicalReviewer?: string;
   publishedAt: string;
   updatedAt?: string;
   readTime: string;
@@ -33,10 +34,13 @@ export interface BlogPost {
   seo: {
     metaTitle?: string;
     metaDescription?: string;
+    metaTitleEn?: string;
+    metaDescriptionEn?: string;
     keywords?: string[];
     canonicalUrl?: string;
     imageAlt?: string;
     imageCaption?: string;
     images?: ArticleImage[];
+    technicalReviewer?: string;
   };
 }

@@ -256,7 +256,7 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const updateSiteImages = (updates: Partial<NonNullable<FullSiteConfig['images']>>) => {
     const currentImages = config.images || {
-      heroPoster: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
+      heroPoster: '',
       heroBg: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
       aboutStoryImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
       popularTankImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
@@ -278,7 +278,7 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const imagesValue = config.images || {
-    heroPoster: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
+    heroPoster: '',
     heroBg: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
     aboutStoryImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
     popularTankImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',

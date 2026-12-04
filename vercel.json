@@ -1,11 +1,16 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "cleanUrls": true,
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
   "crons": [
     {
       "path": "/api/indexnow?cron=1",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/leads/notify?cron=1",
+      "schedule": "0 4 * * *"
     }
   ],
   "routes": [
@@ -17,6 +22,14 @@
         "X-XSS-Protection": "1; mode=block",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/(?:admin(?:/.*)?|login/?)$",
+      "headers": {
+        "X-Robots-Tag": "noindex, nofollow",
+        "Cache-Control": "no-store, max-age=0"
       },
       "continue": true
     },
@@ -62,6 +75,11 @@
       "headers": { "Location": "/services/pipeline-cleaning" }
     },
     {
+      "src": "^/services/water-pipeline-cleaning/?$",
+      "status": 301,
+      "headers": { "Location": "/services/pipeline-cleaning" }
+    },
+    {
       "src": "^/services/pipe-line-cleaning/?$",
       "status": 301,
       "headers": { "Location": "/services/pipeline-cleaning" }
@@ -75,6 +93,21 @@
       "src": "^/services/overhead-water-tank-cleaning/?$",
       "status": 301,
       "headers": { "Location": "/services/overhead-tank-cleaning" }
+    },
+    {
+      "src": "^/services/both-water-tank-cleaning/?$",
+      "status": 301,
+      "headers": { "Location": "/services/water-tank-cleaning" }
+    },
+    {
+      "src": "^/services/both-water-tank-cleaning-with-pipeline/?$",
+      "status": 301,
+      "headers": { "Location": "/services/water-tank-cleaning" }
+    },
+    {
+      "src": "^/services/water-pipeline-cleaning-both-water-tank/?$",
+      "status": 301,
+      "headers": { "Location": "/services/pipeline-cleaning" }
     },
     {
       "src": "^/areas/?$",
@@ -134,7 +167,7 @@
       "dest": "/api/render?path=/"
     },
     {
-      "src": "^/((?:blog|service-areas|services|about|contact|faq|portfolio|get-quote|privacy-policy|terms)(?:/.*)?)$",
+      "src": "^/((?:blog|service-areas|services|about|contact|faq|portfolio|get-quote|privacy-policy|terms|reviews)(?:/.*)?)$",
       "dest": "/api/render?path=/$1"
     },
     {

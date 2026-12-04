@@ -154,18 +154,22 @@ serve(async (req: Request) => {
     }
 
     // 7. CRITICAL: Caller Authorization & Lead Ownership Verification
-    // Check if caller has valid Supabase Admin JWT
+    // Check if caller has valid Service Role key or Supabase Admin JWT
     let isCallerAdmin = false;
     const authHeader = req.headers.get("Authorization");
     if (authHeader && authHeader.startsWith("Bearer ")) {
       const jwtToken = authHeader.replace("Bearer ", "").trim();
-      const { data: userData } = await supabaseAdmin.auth.getUser(jwtToken);
-      if (userData?.user?.id) {
-        const { data: adminCheck } = await supabaseAdmin.rpc("is_admin", {
-          user_id: userData.user.id
-        });
-        if (adminCheck === true) {
-          isCallerAdmin = true;
+      if (jwtToken === supabaseServiceKey) {
+        isCallerAdmin = true;
+      } else {
+        const { data: userData } = await supabaseAdmin.auth.getUser(jwtToken);
+        if (userData?.user?.id) {
+          const { data: adminCheck } = await supabaseAdmin.rpc("is_admin", {
+            user_id: userData.user.id
+          });
+          if (adminCheck === true) {
+            isCallerAdmin = true;
+          }
         }
       }
     }
@@ -199,8 +203,8 @@ serve(async (req: Request) => {
     const leadStatusLower = (lead.status || "").toLowerCase();
 
     if (eventType === "complete_lead") {
-      // Must NOT be incomplete or abandoned
-      if (leadStatusLower === "incomplete" && !lead.is_synced_to_cloud) {
+      // Must NOT be incomplete
+      if (leadStatusLower === "incomplete") {
         return new Response(JSON.stringify({ 
           error: "Invalid lead status: Cannot trigger complete notification for an incomplete lead." 
         }), {
@@ -363,7 +367,9 @@ serve(async (req: Request) => {
               <tr><td class="label">মোবাইল নম্বর:</td><td class="value"><a href="tel:${cleanPhoneDigits}" style="color: #0d9488; text-decoration: none; font-weight: bold;">${escapeHtml(lead.phone)}</a></td></tr>
               <tr><td class="label">সার্ভিস:</td><td class="value">${escapeHtml(lead.service_type || "Water Tank Cleaning")}</td></tr>
               <tr><td class="label">ট্যাংক ধরন:</td><td class="value">${escapeHtml(lead.tank_type || "N/A")}</td></tr>
+              <tr><td class="label">ট্যাংক সংখ্যা:</td><td class="value">${escapeHtml(String(lead.number_of_tanks || 1))} টি</td></tr>
               <tr><td class="label">ধারণক্ষমতা:</td><td class="value">${escapeHtml(lead.tank_capacity || "N/A")}</td></tr>
+              ${lead.building_type ? `<tr><td class="label">ভবনের ধরন:</td><td class="value">${escapeHtml(lead.building_type)}</td></tr>` : ''}
               <tr><td class="label">এলাকা:</td><td class="value">${escapeHtml(lead.area || "Dhaka")}</td></tr>
               <tr><td class="label">ঠিকানা:</td><td class="value">${escapeHtml(lead.address || "N/A")}</td></tr>
               <tr><td class="label">স্ট্যাটাস:</td><td class="value">${escapeHtml(lead.status || "New")}</td></tr>
@@ -377,7 +383,7 @@ serve(async (req: Request) => {
             </div>
           </div>
           <div class="footer">
-            SUNVILOZ CLEAN CARE &bull; Hotlines: 01609999612 &bull; Dhaka, Gazipur, Savar, Narayanganj
+            SUNVILOZ CLEAN CARE &bull; Hotline: 09649-112288 &bull; WhatsApp: 01609-999612 &bull; Dhaka, Gazipur, Savar, Narayanganj
           </div>
         </div>
       </body>

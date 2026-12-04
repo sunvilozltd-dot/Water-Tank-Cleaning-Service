@@ -12,6 +12,7 @@ import {
   resolveAuthoritativeHotlineDisplay
 } from './seoResolver';
 import { buildCoreRouteDefaults, resolveRouteMetadata } from './sharedRouteMetadata';
+import { resolvePublishedCoverMedia } from '../utils/coverMedia';
 
 export interface ResolvedSeoRoute {
   path: string;
@@ -36,6 +37,7 @@ export interface ResolvedSeoRoute {
     category?: string;
     readTime?: string;
     author?: string;
+    inLanguage?: string;
     content?: string;
   };
   priority: number;
@@ -50,13 +52,23 @@ export type RouteResolutionResult =
 
 const DEFAULT_LOGO_URL =
   'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/branding/sunviloz-logo-official.png';
+const APPROVED_HOME_OG_IMAGE =
+  'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg';
+const APPROVED_UNDERGROUND_OG_IMAGE =
+  'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png';
+const APPROVED_PIPELINE_OG_IMAGE =
+  'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg';
 
 const STATIC_REDIRECTS: Record<string, { destination: string; statusCode: 301 | 302 }> = {
   '/water-tank-cleaning-service': { destination: '/services/water-tank-cleaning', statusCode: 301 },
   '/pipeline-cleaning-service': { destination: '/services/pipeline-cleaning', statusCode: 301 },
+  '/services/water-pipeline-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
   '/services/pipe-line-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
   '/services/underground-tank-cleaning': { destination: '/services/underground-water-tank-cleaning', statusCode: 301 },
   '/services/overhead-water-tank-cleaning': { destination: '/services/overhead-tank-cleaning', statusCode: 301 },
+  '/services/both-water-tank-cleaning': { destination: '/services/water-tank-cleaning', statusCode: 301 },
+  '/services/both-water-tank-cleaning-with-pipeline': { destination: '/services/water-tank-cleaning', statusCode: 301 },
+  '/services/water-pipeline-cleaning-both-water-tank': { destination: '/services/pipeline-cleaning', statusCode: 301 },
   '/areas': { destination: '/service-areas', statusCode: 301 },
   '/projects': { destination: '/portfolio', statusCode: 301 },
   '/terms-and-conditions': { destination: '/terms', statusCode: 301 },
@@ -69,7 +81,6 @@ const STATIC_REDIRECTS: Record<string, { destination: string; statusCode: 301 | 
 const CORE_SERVICE_SLUGS = new Set([
   'water-tank-cleaning',
   'pipeline-cleaning',
-  'water-pipeline-cleaning',
   'overhead-tank-cleaning',
   'underground-water-tank-cleaning'
 ]);
@@ -84,7 +95,7 @@ export function normalizePathname(rawPath: string): string {
 }
 
 function resolveAbsoluteImageUrl(rawUrl: string | undefined, baseUrl: string): string {
-  if (!rawUrl || !rawUrl.trim()) return DEFAULT_LOGO_URL;
+  if (!rawUrl || !rawUrl.trim()) return APPROVED_HOME_OG_IMAGE;
   const trimmed = rawUrl.trim();
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     return trimmed;
@@ -94,7 +105,7 @@ function resolveAbsoluteImageUrl(rawUrl: string | undefined, baseUrl: string): s
 
 export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
   const seoCfg = dataset.siteConfig?.seo;
-  const globalOgImage = seoCfg?.socialOgImage || DEFAULT_LOGO_URL;
+  const globalOgImage = seoCfg?.socialOgImage || APPROVED_HOME_OG_IMAGE;
   const phoneDisplay = resolveAuthoritativeHotlineDisplay(
     dataset.siteConfig?.business?.displayPhone,
     dataset.siteConfig?.business?.phone
@@ -160,6 +171,7 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
     makeCoreRoute('/', {
       h1: coreDefaults['/'].h1,
       summary: coreDefaults['/'].summary,
+      ogImage: globalOgImage,
       features: [
         'আন্ডারগ্রাউন্ড রিজার্ভ ও ওভারহেড পানির ট্যাংক পরিষ্কার সার্ভিস (Water Tank Cleaning Service)',
         'হাইড্রো-পালস প্রেসারাইজড ওয়াটার পাইপলাইন ফ্লাশিং — দেয়াল বা টাইলস না ভেঙে',
@@ -170,22 +182,24 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
       lastmod: dataset.homepageRevision?.publishedAt || dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services/water-tank-cleaning', {
+      ogImage: APPROVED_HOME_OG_IMAGE,
       faqs: problemFaqs.slice(0, 4),
       lastmod: dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services/pipeline-cleaning', {
-      lastmod: dataset.siteConfigUpdatedAt || null
-    }),
-    makeCoreRoute('/services/water-pipeline-cleaning', {
+      ogImage: APPROVED_PIPELINE_OG_IMAGE,
       lastmod: dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services/overhead-tank-cleaning', {
+      ogImage: APPROVED_HOME_OG_IMAGE,
       lastmod: dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services/underground-water-tank-cleaning', {
+      ogImage: APPROVED_UNDERGROUND_OG_IMAGE,
       lastmod: dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/services', {
+      ogImage: globalOgImage,
       lastmod: dataset.services.find(s => s.is_active !== false)?.updatedAt || dataset.siteConfigUpdatedAt || null
     }),
     makeCoreRoute('/service-areas', {
@@ -221,6 +235,9 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
         dataset.blogPosts.find(p => p.published !== false)?.publishedAt ||
         null
     }),
+    makeCoreRoute('/reviews', {
+      lastmod: dataset.publicReviews?.[0]?.createdAt || null
+    }),
     makeCoreRoute('/privacy-policy'),
     makeCoreRoute('/terms')
   ];
@@ -228,16 +245,17 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
   // Dynamic Active Services added/edited in Admin (excluding inactive or slugs redirected statically)
   for (const srv of dataset.services) {
     if (srv.is_active === false) continue;
+    const rawSlug = (srv.slug || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+    if (!rawSlug) continue;
     const normalizedSlug =
-      srv.slug === 'overhead-water-tank-cleaning'
+      rawSlug === 'overhead-water-tank-cleaning'
         ? 'overhead-tank-cleaning'
-        : srv.slug;
+        : rawSlug === 'water-pipeline-cleaning'
+        ? 'pipeline-cleaning'
+        : rawSlug;
     const routePath = `/services/${normalizedSlug}`;
     if (STATIC_REDIRECTS[routePath] || CORE_SERVICE_SLUGS.has(normalizedSlug)) {
-      const targetPaths =
-        normalizedSlug === 'pipeline-cleaning' || normalizedSlug === 'water-pipeline-cleaning'
-          ? ['/services/pipeline-cleaning', '/services/water-pipeline-cleaning']
-          : [routePath];
+      const targetPaths = [routePath];
       for (const targetPath of targetPaths) {
         const existing = routes.find(r => r.path === targetPath);
         if (existing) {
@@ -366,7 +384,8 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
         imageUrl: article.imageUrl,
         category: article.categoryBn || article.category,
         readTime: article.readTimeBn || article.readTime,
-        author: article.author,
+        author: article.author || 'SUNVILOZ এডিটোরিয়াল টিম',
+        inLanguage: /[\u0980-\u09FF]/.test(`${displayTitle} ${displayContent}`) ? 'bn-BD' : 'en',
         content: displayContent
       },
       ogImage: article.imageUrl,
@@ -445,7 +464,21 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
     if (resolved.noIndex) r.noIndex = true;
   }
 
-  return routes;
+  // Exclude any route that is redirected statically or via active DB url_redirects,
+  // and deduplicate by normalized pathname so retired/redirected URLs never enter sitemap.xml.
+  const activeDbRedirectSources = new Set(
+    (dataset.redirects || [])
+      .filter(r => r.isActive && r.fromPath)
+      .map(r => normalizePathname(r.fromPath))
+  );
+  const seenPaths = new Set<string>();
+  return routes.filter(r => {
+    const clean = normalizePathname(r.path);
+    if (STATIC_REDIRECTS[clean] || activeDbRedirectSources.has(clean)) return false;
+    if (seenPaths.has(clean)) return false;
+    seenPaths.add(clean);
+    return true;
+  });
 }
 
 /**
@@ -803,6 +836,23 @@ export function renderRouteHtmlFromTemplate(
   if (biz?.bingSiteVerification?.trim()) {
     extraMetaTags.push(`<meta name="msvalidate.01" content="${escapeAttr(biz.bingSiteVerification.trim())}" />`);
   }
+  if (route.path === '/') {
+    const heroSec = dataset.homepageSections.find(
+      s => s.sectionKey === 'hero' || s.id === 'sec-hero'
+    );
+    const primarySlot = resolvePublishedCoverMedia(heroSec, dataset.siteConfig?.hero).activeSlots[0];
+    if (primarySlot) {
+      if (primarySlot.posterUrl) {
+        extraMetaTags.push(
+          `<link rel="preload" as="image" href="${escapeAttr(primarySlot.posterUrl)}" fetchpriority="high" />`
+        );
+      } else if (primarySlot.youtubeId) {
+        extraMetaTags.push(
+          `<link rel="preload" as="image" href="https://i.ytimg.com/vi_webp/${escapeAttr(primarySlot.youtubeId)}/hqdefault.webp" type="image/webp" fetchpriority="high" />`
+        );
+      }
+    }
+  }
   html = html.replace('</head>', `  ${extraMetaTags.join('\n    ')}\n  </head>`);
 
   // Structured JSON-LD
@@ -895,10 +945,11 @@ export function renderRouteHtmlFromTemplate(
       '@type': 'BlogPosting',
       headline: route.h1,
       description: route.description,
+      inLanguage: route.articleMeta.inLanguage || 'bn-BD',
       image: [resolvedSocialImage],
       author: {
         '@type': 'Organization',
-        name: route.articleMeta.author || biz?.name || 'SUNVILOZ CLEAN CARE',
+        name: route.articleMeta.author || 'SUNVILOZ এডিটোরিয়াল টিম',
         url: baseUrl
       },
       publisher: {
@@ -1000,6 +1051,11 @@ export function renderRouteHtmlFromTemplate(
     );
     snapshotScripts.push(
       `window.__INITIAL_CASE_STUDIES__ = ${safeJsonForHtmlScript(publicCases)};`
+    );
+  }
+  if (dataset.publicReviews && dataset.publicReviews.length > 0) {
+    snapshotScripts.push(
+      `window.__INITIAL_PUBLIC_REVIEWS__ = ${safeJsonForHtmlScript(dataset.publicReviews)};`
     );
   }
   if (dataset.siteConfig) {

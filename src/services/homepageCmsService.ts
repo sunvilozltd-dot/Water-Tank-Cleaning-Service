@@ -1,7 +1,7 @@
 import { HomepageSection, HomepageSectionItem, BuiltinSectionType, CustomSectionTemplate, HomepageRevisionMetadata, CachedHomepagePayload } from '../types/homepageCms';
 import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
 import { safeGetItem, safeSetItem, safeRemoveItem } from '../utils/safeLocalStorage';
-import { extractYouTubeId } from './mediaService';
+import { extractYouTubeId } from '../utils/youtube';
 import { PUBLISHED_HOMEPAGE_SECTIONS, PUBLISHED_HOMEPAGE_REVISION } from '../data/publishedHomepageSnapshot';
 
 export const HOMEPAGE_CACHE_KEY = 'sunviloz_homepage_sections_v7';
@@ -49,14 +49,69 @@ export function isDemoMedia(url?: string | null): boolean {
  */
 export function sanitizeHomepageSection(d: any): HomepageSection {
   const isHero = d.section_key === 'hero' || d.sectionKey === 'hero' || d.id === 'sec-hero' || d.id === 'hero';
+  const coverMediaManaged = Boolean(
+    d.settings?.coverMediaManaged === true || d.content?.coverMediaManaged === true
+  );
 
-  let videoUrl = d.video_url || d.videoUrl || d.settings?.video1Url || d.content?.video1Url;
-  let mobileVideoUrl = d.mobile_video_url || d.mobileVideoUrl || d.settings?.video2Url || d.content?.video2Url;
-  let video2Url = d.settings?.video2Url || d.content?.video2Url || d.video2Url || d.mobile_video_url;
-  let video3Url = d.settings?.video3Url || d.content?.video3Url || d.video3Url;
-  let posterImageUrl = d.poster_image_url || d.posterImageUrl || d.settings?.posterImage1Url;
-  let posterImage2Url = d.settings?.posterImage2Url || d.content?.posterImage2Url || d.posterImage2Url;
-  let posterImage3Url = d.settings?.posterImage3Url || d.content?.posterImage3Url || d.posterImage3Url;
+  const pickManagedOrLegacy = (explicitVal: any, fallbackVal: any) => {
+    if (explicitVal === null || explicitVal === '') return undefined;
+    if (explicitVal !== undefined) return explicitVal;
+    return fallbackVal;
+  };
+
+  let videoUrl = coverMediaManaged
+    ? pickManagedOrLegacy(d.video_url ?? d.videoUrl ?? d.settings?.video1Url ?? d.content?.video1Url, undefined)
+    : (d.video_url || d.videoUrl || d.settings?.video1Url || d.content?.video1Url);
+
+  let video2Url = coverMediaManaged
+    ? pickManagedOrLegacy(
+        d.settings?.video2Url !== undefined
+          ? d.settings.video2Url
+          : (d.content?.video2Url !== undefined ? d.content.video2Url : d.video2Url),
+        undefined
+      )
+    : (d.settings?.video2Url || d.content?.video2Url || d.video2Url || d.mobile_video_url);
+
+  let mobileVideoUrl = coverMediaManaged
+    ? video2Url
+    : (d.mobile_video_url || d.mobileVideoUrl || d.settings?.video2Url || d.content?.video2Url);
+
+  let video3Url = coverMediaManaged
+    ? pickManagedOrLegacy(
+        d.settings?.video3Url !== undefined
+          ? d.settings.video3Url
+          : (d.content?.video3Url !== undefined ? d.content.video3Url : d.video3Url),
+        undefined
+      )
+    : (d.settings?.video3Url || d.content?.video3Url || d.video3Url);
+
+  let posterImageUrl = coverMediaManaged
+    ? pickManagedOrLegacy(
+        d.poster_image_url !== undefined
+          ? d.poster_image_url
+          : (d.posterImageUrl !== undefined ? d.posterImageUrl : d.settings?.posterImage1Url ?? d.content?.posterImage1Url),
+        undefined
+      )
+    : (d.poster_image_url || d.posterImageUrl || d.settings?.posterImage1Url || d.content?.posterImage1Url);
+
+  let posterImage2Url = coverMediaManaged
+    ? pickManagedOrLegacy(
+        d.settings?.posterImage2Url !== undefined
+          ? d.settings.posterImage2Url
+          : (d.content?.posterImage2Url !== undefined ? d.content.posterImage2Url : d.posterImage2Url),
+        undefined
+      )
+    : (d.settings?.posterImage2Url || d.content?.posterImage2Url || d.posterImage2Url);
+
+  let posterImage3Url = coverMediaManaged
+    ? pickManagedOrLegacy(
+        d.settings?.posterImage3Url !== undefined
+          ? d.settings.posterImage3Url
+          : (d.content?.posterImage3Url !== undefined ? d.content.posterImage3Url : d.posterImage3Url),
+        undefined
+      )
+    : (d.settings?.posterImage3Url || d.content?.posterImage3Url || d.posterImage3Url);
+
   let imageUrl = d.image_url || d.imageUrl;
 
   // Normalise empty or demo media without substituting any artificial fallback
@@ -74,40 +129,50 @@ export function sanitizeHomepageSection(d: any): HomepageSection {
   const cleanContent = { ...(d.content || {}) };
 
   if (isHero) {
+    cleanSettings.coverMediaManaged = coverMediaManaged;
+    cleanContent.coverMediaManaged = coverMediaManaged;
+    cleanSettings.video1Url = videoUrl ?? null;
+    cleanSettings.video2Url = video2Url ?? null;
+    cleanSettings.video3Url = video3Url ?? null;
+    cleanSettings.mobileVideoUrl = mobileVideoUrl ?? null;
+    cleanSettings.posterImage1Url = posterImageUrl ?? null;
+    cleanSettings.posterImage2Url = posterImage2Url ?? null;
+    cleanSettings.posterImage3Url = posterImage3Url ?? null;
+
     if (cleanSettings.hero) {
       cleanSettings.hero = {
         ...cleanSettings.hero,
-        videoUrl,
-        video2Url,
-        mobileVideoUrl,
-        video3Url,
-        mobileVideo2Url: video2Url,
-        mobileVideo3Url: video3Url,
-        posterImageUrl,
-        posterImage2Url,
-        posterImage3Url,
-        bgImageUrl: posterImageUrl
+        videoUrl: videoUrl || '',
+        video2Url: video2Url || '',
+        mobileVideoUrl: mobileVideoUrl || '',
+        video3Url: video3Url || '',
+        mobileVideo2Url: video2Url || '',
+        mobileVideo3Url: video3Url || '',
+        posterImageUrl: posterImageUrl || '',
+        posterImage2Url: posterImage2Url || '',
+        posterImage3Url: posterImage3Url || '',
+        bgImageUrl: posterImageUrl || cleanSettings.hero.bgImageUrl || ''
       };
     }
     if (cleanSettings.siteImages) {
       cleanSettings.siteImages = {
         ...cleanSettings.siteImages,
-        heroBg: posterImageUrl,
-        heroPoster: posterImageUrl
+        heroBg: posterImageUrl || cleanSettings.siteImages.heroBg || '',
+        heroPoster: posterImageUrl || ''
       };
     }
-    cleanContent.video1Url = videoUrl;
-    cleanContent.video2Url = video2Url;
-    cleanContent.video3Url = video3Url;
-    cleanContent.mobileVideoUrl = mobileVideoUrl;
-    cleanContent.posterImage1Url = posterImageUrl;
-    cleanContent.posterImage2Url = posterImage2Url;
-    cleanContent.posterImage3Url = posterImage3Url;
+    cleanContent.video1Url = videoUrl ?? null;
+    cleanContent.video2Url = video2Url ?? null;
+    cleanContent.video3Url = video3Url ?? null;
+    cleanContent.mobileVideoUrl = mobileVideoUrl ?? null;
+    cleanContent.posterImage1Url = posterImageUrl ?? null;
+    cleanContent.posterImage2Url = posterImage2Url ?? null;
+    cleanContent.posterImage3Url = posterImage3Url ?? null;
     if (cleanContent.siteImages) {
       cleanContent.siteImages = {
         ...cleanContent.siteImages,
-        heroBg: posterImageUrl,
-        heroPoster: posterImageUrl
+        heroBg: posterImageUrl || cleanContent.siteImages.heroBg || '',
+        heroPoster: posterImageUrl || ''
       };
     }
   }
@@ -414,17 +479,25 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
       updatedAt: publishedTimestamp
     };
 
-    const v1 = updatedSection.videoUrl || null;
-    const v2 = updatedSection.video2Url || updatedSection.mobileVideoUrl || null;
-    const v3 = updatedSection.video3Url || null;
-    const p1 = updatedSection.posterImageUrl || null;
-    const p2 = updatedSection.posterImage2Url || null;
-    const p3 = updatedSection.posterImage3Url || null;
+    const norm = (val?: string | null): string | null => {
+      if (!val || typeof val !== 'string') return null;
+      const trimmed = val.trim();
+      if (!trimmed || isDemoMedia(trimmed)) return null;
+      return trimmed;
+    };
+
+    const v1 = norm(updatedSection.videoUrl);
+    const v2 = isHero ? norm(updatedSection.video2Url) : norm(updatedSection.video2Url || updatedSection.mobileVideoUrl);
+    const v3 = norm(updatedSection.video3Url);
+    const p1 = norm(updatedSection.posterImageUrl);
+    const p2 = norm(updatedSection.posterImage2Url);
+    const p3 = norm(updatedSection.posterImage3Url);
 
     const ytId1 = v1 ? extractYouTubeId(v1) : null;
 
     const sectionSettings = {
       ...(updatedSection.settings || {}),
+      ...(isHero ? { coverMediaManaged: true } : {}),
       video1Url: v1,
       video2Url: v2,
       video3Url: v3,
@@ -437,6 +510,7 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
 
     const sectionContent = {
       ...(updatedSection.content || {}),
+      ...(isHero ? { coverMediaManaged: true } : {}),
       video1Url: v1,
       video2Url: v2,
       video3Url: v3,
@@ -446,6 +520,16 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
       posterImage3Url: p3,
       revision: newRevision
     };
+
+    updatedSection.videoUrl = v1 || undefined;
+    updatedSection.video2Url = v2 || undefined;
+    updatedSection.mobileVideoUrl = v2 || undefined;
+    updatedSection.video3Url = v3 || undefined;
+    updatedSection.posterImageUrl = p1 || undefined;
+    updatedSection.posterImage2Url = p2 || undefined;
+    updatedSection.posterImage3Url = p3 || undefined;
+    updatedSection.settings = sectionSettings;
+    updatedSection.content = sectionContent;
 
     const payload = {
       id: targetId,
@@ -517,38 +601,53 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
       return false;
     }
 
-    // Step 2: Strict Read-back verification: confirm media references match submitted values
+    // Step 2: Strict Read-back verification across all 3 cover slots & posters (including explicit clears)
     if (isHero) {
-      const savedV1 = savedRow.video_url || savedRow.content?.video1Url || savedRow.settings?.video1Url;
-      const savedPoster = savedRow.poster_image_url || savedRow.content?.poster1Url || savedRow.settings?.poster1Url;
-      const expectedImg = updatedSection.imageUrl || null;
-      const savedImg = savedRow.image_url || savedRow.content?.image || savedRow.settings?.image;
+      const savedV1 = savedRow.video_url ?? savedRow.content?.video1Url ?? savedRow.settings?.video1Url ?? null;
+      const savedV2 = savedRow.content?.video2Url ?? savedRow.settings?.video2Url ?? savedRow.mobile_video_url ?? null;
+      const savedV3 = savedRow.content?.video3Url ?? savedRow.settings?.video3Url ?? null;
+      const savedP1 = savedRow.poster_image_url ?? savedRow.content?.posterImage1Url ?? savedRow.settings?.posterImage1Url ?? null;
+      const savedP2 = savedRow.content?.posterImage2Url ?? savedRow.settings?.posterImage2Url ?? null;
+      const savedP3 = savedRow.content?.posterImage3Url ?? savedRow.settings?.posterImage3Url ?? null;
 
       let mismatchReason = '';
-      if (v1 && savedV1 && savedV1 !== v1) {
-        mismatchReason = `Hero video mismatch: expected ${v1}, database holds ${savedV1}`;
-      } else if (p1 && savedPoster && savedPoster !== p1) {
-        mismatchReason = `Hero poster mismatch: expected ${p1}, database holds ${savedPoster}`;
-      } else if (expectedImg && savedImg && savedImg !== expectedImg) {
-        mismatchReason = `Hero image mismatch: expected ${expectedImg}, database holds ${savedImg}`;
+      if ((savedV1 || null) !== (v1 || null)) {
+        mismatchReason = `Hero slot 1 video mismatch: expected ${v1}, database holds ${savedV1}`;
+      } else if ((savedV2 || null) !== (v2 || null)) {
+        mismatchReason = `Hero slot 2 video mismatch: expected ${v2}, database holds ${savedV2}`;
+      } else if ((savedV3 || null) !== (v3 || null)) {
+        mismatchReason = `Hero slot 3 video mismatch: expected ${v3}, database holds ${savedV3}`;
+      } else if ((savedP1 || null) !== (p1 || null)) {
+        mismatchReason = `Hero slot 1 poster mismatch: expected ${p1}, database holds ${savedP1}`;
+      } else if ((savedP2 || null) !== (p2 || null)) {
+        mismatchReason = `Hero slot 2 poster mismatch: expected ${p2}, database holds ${savedP2}`;
+      } else if ((savedP3 || null) !== (p3 || null)) {
+        mismatchReason = `Hero slot 3 poster mismatch: expected ${p3}, database holds ${savedP3}`;
       }
 
       if (mismatchReason) {
         console.error(`[HomepageCmsService] Strict media verification failed: ${mismatchReason}`);
-        // Attempt immediate reconciliation by re-updating with explicit overrides
         const { data: fixData, error: fixErr } = await supabase
           .from('homepage_sections')
           .update({
             video_url: v1,
+            mobile_video_url: v2,
             poster_image_url: p1,
-            image_url: expectedImg,
+            content: sectionContent,
+            settings: sectionSettings,
             updated_at: new Date().toISOString()
           })
           .eq('id', targetId)
           .select();
 
-        const fixedV1 = fixData?.[0]?.video_url;
-        if (fixErr || (v1 && fixedV1 && fixedV1 !== v1)) {
+        const fixedRow = fixData?.[0];
+        if (
+          fixErr ||
+          !fixedRow ||
+          (fixedRow.video_url || null) !== (v1 || null) ||
+          (fixedRow.content?.video2Url || null) !== (v2 || null) ||
+          (fixedRow.content?.video3Url || null) !== (v3 || null)
+        ) {
           console.error('[HomepageCmsService] Media reconciliation failed. Aborting partial publication.');
           return false;
         }
@@ -561,38 +660,42 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
 
     const sanitizedList = updatedList.map(sanitizeHomepageSection).sort((a, b) => a.sortOrder - b.sortOrder);
 
-    // Step 3: Persist published snapshot & revision metadata to Supabase Storage config folder
-    const storagePayload = {
-      revision: newRevision,
-      sections: sanitizedList,
-      publishedAt: newRevision.publishedAt
-    };
-    const payloadString = JSON.stringify(storagePayload, null, 2);
+    // Step 3: Best-effort mirror of published snapshot & revision metadata to Supabase Storage.
+    // The database table `homepage_sections` is already confirmed and authoritative, so a
+    // Storage bucket policy/network error must not abort cache refresh or report save failure.
+    try {
+      const storagePayload = {
+        revision: newRevision,
+        sections: sanitizedList,
+        publishedAt: newRevision.publishedAt
+      };
+      const payloadString = JSON.stringify(storagePayload, null, 2);
 
-    const { error: storeSecErr } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload(`${CONFIG_FOLDER}/homepage_sections_published.json`, new Blob([payloadString], { type: 'application/json' }), {
-        cacheControl: '0',
-        upsert: true,
-        contentType: 'application/json'
-      });
+      const { error: storeSecErr } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(`${CONFIG_FOLDER}/homepage_sections_published.json`, new Blob([payloadString], { type: 'application/json' }), {
+          cacheControl: '0',
+          upsert: true,
+          contentType: 'application/json'
+        });
 
-    if (storeSecErr) {
-      console.error('[HomepageCmsService] Storage published snapshot upload failed:', storeSecErr.message);
-      return false;
-    }
+      if (storeSecErr) {
+        console.warn('[HomepageCmsService] Non-fatal Storage snapshot mirror warning:', storeSecErr.message);
+      }
 
-    const { error: storeRevErr } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload(`${CONFIG_FOLDER}/homepage_revision.json`, new Blob([JSON.stringify(newRevision, null, 2)], { type: 'application/json' }), {
-        cacheControl: '0',
-        upsert: true,
-        contentType: 'application/json'
-      });
+      const { error: storeRevErr } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(`${CONFIG_FOLDER}/homepage_revision.json`, new Blob([JSON.stringify(newRevision, null, 2)], { type: 'application/json' }), {
+          cacheControl: '0',
+          upsert: true,
+          contentType: 'application/json'
+        });
 
-    if (storeRevErr) {
-      console.error('[HomepageCmsService] Storage revision upload failed:', storeRevErr.message);
-      return false;
+      if (storeRevErr) {
+        console.warn('[HomepageCmsService] Non-fatal Storage revision mirror warning:', storeRevErr.message);
+      }
+    } catch (storageMirrorErr) {
+      console.warn('[HomepageCmsService] Non-fatal Storage mirror exception:', storageMirrorErr);
     }
 
     // Step 3: Update local cache with validated monotonic revision
@@ -607,6 +710,11 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
 
     // Step 4: Broadcast update event
     notifyHomepageCms(newRevision, sanitizedList);
+
+    // Step 5: Invalidate server SSR/LKG cache so fresh/incognito browsers receive updated cover media immediately
+    import('./indexnowService')
+      .then(({ invalidateServerSeoCache }) => invalidateServerSeoCache())
+      .catch(() => {});
 
     return true;
   } catch (err) {

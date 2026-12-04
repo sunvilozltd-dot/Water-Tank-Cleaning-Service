@@ -54,7 +54,7 @@ export const Footer: React.FC<FooterProps> = ({
 
   return (
     <>
-      <footer className="bg-[#123047] text-slate-300 pt-16 pb-28 sm:pb-12 border-t border-[#0e273a] text-xs sm:text-sm relative overflow-hidden" aria-label="Site Footer">
+      <footer className="bg-[#123047] text-slate-300 pt-14 sm:pt-16 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:pb-12 border-t border-[#0e273a] text-xs sm:text-sm relative overflow-hidden" aria-label="Site Footer">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-slate-700/60">
@@ -116,13 +116,13 @@ export const Footer: React.FC<FooterProps> = ({
               </p>
 
               {/* Direct Booking & Hotline Actions */}
-              <div className="flex flex-wrap items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
                 <a
                   href={`tel:${business.phone || BUSINESS_CONFIG.phone}`}
                   onClick={() => trackPhoneClick({ source: 'footer_call' })}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0e273a] hover:bg-[#183c57] text-white border border-slate-600 font-bold text-xs transition-colors"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0e273a] hover:bg-[#183c57] text-white border border-slate-600 font-bold text-xs transition-colors"
                 >
-                  <Phone className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+                  <Phone className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
                   <span>{lang === 'bn' ? `সরাসরি কল করুন (${business.displayPhone || BUSINESS_CONFIG.displayPhone})` : (business.displayPhone || BUSINESS_CONFIG.displayPhone)}</span>
                 </a>
 
@@ -131,9 +131,9 @@ export const Footer: React.FC<FooterProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackWhatsAppClick({ source: 'footer_whatsapp' })}
-                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-white font-bold text-xs transition-colors shadow-xs"
+                  className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-white font-bold text-xs transition-colors shadow-xs"
                 >
-                  <MessageCircle className="w-3.5 h-3.5 text-white" aria-hidden="true" />
+                  <MessageCircle className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />
                   <span>{lang === 'bn' ? 'WhatsApp-এ কোটেশন নিন' : 'Get WhatsApp Quote'}</span>
                 </a>
               </div>
@@ -286,6 +286,19 @@ export const Footer: React.FC<FooterProps> = ({
                 </li>
                 <li>
                   <a
+                    href="/reviews"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      handleLink('/reviews');
+                    }}
+                    className="hover:text-[#38BDF8] transition-colors cursor-pointer"
+                  >
+                    {lang === 'bn' ? 'গ্রাহকদের মতামত (Reviews)' : 'Customer Reviews'}
+                  </a>
+                </li>
+                <li>
+                  <a
                     href="/get-quote"
                     onClick={(e) => {
                       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -412,7 +425,7 @@ export const Footer: React.FC<FooterProps> = ({
                         onClick={() => trackGoogleReviewClick({ source: 'footer_gbp_reviews' })}
                         className="hover:text-[#F59E0B] text-amber-300 inline-flex items-center gap-1.5"
                       >
-                        <span>⭐ {lang === 'bn' ? 'গুগলে রিভিউ দিন' : 'Rate us on Google Reviews'}</span>
+                        <span>⭐ {lang === 'bn' ? 'গুগলে আপনার মতামত দিন' : 'Share a Review on Google'}</span>
                       </a>
                     )}
                   </div>
@@ -423,12 +436,12 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
 
           {/* Bottom Bar: Copyright & Policies */}
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400 text-center sm:text-left">
             <p>
               &copy; {currentYear} Sunviloz Clean Care. All rights reserved.
             </p>
             
-            <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex items-center justify-center sm:justify-end gap-x-3 gap-y-2 flex-wrap">
               <a
                 href="/privacy-policy"
                 onClick={(e) => {

@@ -431,7 +431,9 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
                     <div className="truncate pr-2">
                       <div className="text-slate-200 font-medium truncate">{lead.serviceType || 'Water Tank Cleaning'}</div>
                       <div className="text-[11px] text-slate-400 truncate">
-                        {lead.tankType || 'Tank'} {lead.tankCapacity ? `• ${lead.tankCapacity}` : ''}
+                        {lead.tankType || 'Tank'}
+                        {lead.numberOfTanks ? ` • ${lead.numberOfTanks} tank${lead.numberOfTanks > 1 ? 's' : ''}` : ''}
+                        {lead.tankCapacity ? ` • ${lead.tankCapacity}` : ''}
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
@@ -577,7 +579,8 @@ export const LeadsTab: React.FC<LeadsTabProps> = ({
                       <td className="py-3.5 px-4">
                         <div className="text-slate-200">{lead.serviceType || 'Water Tank Cleaning'}</div>
                         <div className="text-[11px] text-slate-400">
-                          {lead.tankType || 'Tank not selected yet'} 
+                          {lead.tankType || 'Tank not selected yet'}
+                          {lead.numberOfTanks ? ` • ${lead.numberOfTanks} tank${lead.numberOfTanks > 1 ? 's' : ''}` : ''}
                           {lead.tankCapacity ? ` • ${lead.tankCapacity}` : ''}
                         </div>
                       </td>

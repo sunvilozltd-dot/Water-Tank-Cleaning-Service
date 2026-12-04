@@ -33,13 +33,15 @@ export function generateIdempotencyKey(): string {
   return 'idem_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 10);
 }
 
+const inFlightCompleteLeads = new Map<string, Promise<QuoteLead>>();
+
 /**
  * Save new lead or complete an existing incomplete lead in Supabase
  * If existingLeadId is provided, updates the existing row instead of creating a duplicate!
  */
 export async function createLead(
-  data: QuoteFormData, 
-  source = 'Website', 
+  data: QuoteFormData,
+  source = 'Website',
   existingLeadId?: string | null,
   ownershipToken?: string | null
 ): Promise<QuoteLead> {
@@ -49,26 +51,54 @@ export async function createLead(
   const cleanWhatsapp = normalizeBangladeshiPhone(data.whatsapp || data.phone || '');
 
   // Deduplication check: prevent accidental double-click / rapid retry duplicate records
-  if (!existingLeadId) {
-    try {
-      const localLeads = getLocalLeads();
-      const nowMs = Date.now();
+  try {
+    const localLeads = getLocalLeads();
+    const nowMs = Date.now();
+    if (existingLeadId && isValidUUID(existingLeadId)) {
+      const alreadyCompleted = localLeads.find(l => {
+        if (l.id !== existingLeadId || !l.isSyncedToCloud || l.status === 'Incomplete') return false;
+        const ts = new Date(l.updatedAt || l.createdAt || 0).getTime();
+        return (nowMs - ts) < 60000;
+      });
+      if (alreadyCompleted) {
+        return alreadyCompleted;
+      }
+    } else if (cleanPhone.length >= 10) {
       const recentDuplicate = localLeads.find(l => {
-        if (!l.createdAt || !l.phone || !l.isSyncedToCloud) return false;
+        if (!l.createdAt || !l.phone || !l.isSyncedToCloud || l.status === 'Incomplete') return false;
         const createdMs = new Date(l.createdAt).getTime();
-        const isRecent = (nowMs - createdMs) < 20000; // 20 second idempotency window
+        const ageMs = nowMs - createdMs;
         const lCleanPhone = normalizeBangladeshiPhone(l.phone);
-        return isRecent && cleanPhone.length >= 10 && cleanPhone === lCleanPhone;
+        if (lCleanPhone !== cleanPhone) return false;
+        const sameContext =
+          (l.serviceType || '') === (data.serviceType || 'Water Tank Cleaning') &&
+          (l.area || '') === cleanArea;
+        return ageMs < 20000 || (sameContext && ageMs < 60000);
       });
 
       if (recentDuplicate) {
         return recentDuplicate;
       }
-    } catch {
-      // Continue if dedup check fails
     }
+  } catch {
+    // Continue if dedup check fails
   }
 
+  const effectiveIdempotencyKey =
+    (data as any).idempotencyKey ||
+    getLeadDraft()?.idempotencyKey ||
+    generateIdempotencyKey();
+
+  const dedupKey = (existingLeadId && isValidUUID(existingLeadId))
+    ? `id:${existingLeadId}`
+    : `idem:${effectiveIdempotencyKey}`;
+
+  const existingInFlight = inFlightCompleteLeads.get(dedupKey);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const runPromise = (async (): Promise<QuoteLead> => {
   const attribution = getStoredAttribution();
   const now = new Date().toISOString();
 
@@ -112,6 +142,32 @@ export async function createLead(
   let leadId = existingLeadId && isValidUUID(existingLeadId) ? existingLeadId : ('offline_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));
   let leadNumber = generateLeadNumber();
   let isSynced = false;
+  let effectiveToken: string | null =
+    ownershipToken ||
+    (data as any).ownershipToken ||
+    getLeadDraft()?.ownershipToken ||
+    null;
+
+  // Compute authoritative tank count (ensure Overhead + Underground/Reserve combo always persists >= 2)
+  const tankHint = `${data.tankType || ''} ${data.serviceType || ''}`.toLowerCase();
+  const isComboTank = /(both|উভয়|উভয়|combo|ছাদ\s*\+\s*রিজার্ভার|ছাদ\s*\+\s*নিচ|overhead.*underground|overhead.*reserve)/.test(tankHint);
+  const rawTankCount = Number(data.numberOfTanks || 0);
+  const effectiveNumberOfTanks = isComboTank
+    ? Math.max(2, rawTankCount || 2)
+    : Math.max(1, rawTankCount || 1);
+
+  const parsedEstimateFromString =
+    typeof data.estimatedPrice === 'string'
+      ? Number(data.estimatedPrice.replace(/[^0-9.]/g, ''))
+      : NaN;
+  const numericEstimate =
+    typeof data.estimatedPrice === 'number' && Number.isFinite(data.estimatedPrice)
+      ? data.estimatedPrice
+      : typeof data.calculatedEstimate === 'number' && Number.isFinite(data.calculatedEstimate)
+      ? data.calculatedEstimate
+      : Number.isFinite(parsedEstimateFromString) && parsedEstimateFromString > 0
+      ? parsedEstimateFromString
+      : null;
 
   // Cancel any pending abandonment notification since lead has now been completed
   if (existingLeadId) {
@@ -121,8 +177,7 @@ export async function createLead(
   // 1. Synchronize to Supabase via complete_customer_lead RPC
   if (isSupabaseConfigured()) {
     try {
-      let effectiveToken = ownershipToken || (data as any).ownershipToken || (getLeadDraft()?.ownershipToken) || null;
-      const { data: rpcRes, error: rpcError } = await supabase.rpc('complete_customer_lead', {
+      const baseRpcPayload = {
         p_lead_id: existingLeadId && isValidUUID(existingLeadId) ? existingLeadId : null,
         p_customer_name: cleanName,
         p_phone: cleanPhone,
@@ -145,7 +200,39 @@ export async function createLead(
         p_utm_medium: (data as any).utm_medium || attribution.utm_medium || null,
         p_utm_campaign: (data as any).utm_campaign || attribution.utm_campaign || null,
         p_ownership_token: effectiveToken
-      });
+      };
+
+      const fullRpcPayload = {
+        ...baseRpcPayload,
+        p_number_of_tanks: effectiveNumberOfTanks,
+        p_building_type: data.buildingType ? sanitizeInputString(data.buildingType, 80) : null,
+        p_tank_location: data.tankLocation ? sanitizeInputString(data.tankLocation, 120) : null,
+        p_estimated_price: numericEstimate,
+        p_idempotency_key: effectiveIdempotencyKey,
+        p_house_number: data.houseNumber ? sanitizeInputString(data.houseNumber, 60) : null,
+        p_road_number: data.roadNumber ? sanitizeInputString(data.roadNumber, 60) : null,
+        p_thana: data.thana ? sanitizeInputString(data.thana, 60) : null,
+        p_postcode: data.postcode ? sanitizeInputString(data.postcode, 20) : null,
+        p_landmark: data.landmark ? sanitizeInputString(data.landmark, 120) : null,
+        p_capacity_unknown: Boolean(data.capacityUnknown)
+      };
+
+      let { data: rpcRes, error: rpcError } = await supabase.rpc('complete_customer_lead', fullRpcPayload);
+
+      // Rolling-deploy compatibility: if 20261120 migration has not been applied yet, retry 22-param RPC
+      if (rpcError) {
+        const errCode = (rpcError as any)?.code || '';
+        const errMsg = (rpcError as any)?.message || '';
+        const isSignatureMismatch =
+          errCode === 'PGRST202' ||
+          errCode === '42883' ||
+          /could not find the function|does not exist/i.test(errMsg);
+        if (isSignatureMismatch) {
+          const legacyAttempt = await supabase.rpc('complete_customer_lead', baseRpcPayload);
+          rpcRes = legacyAttempt.data;
+          rpcError = legacyAttempt.error;
+        }
+      }
 
       if (!rpcError && rpcRes && rpcRes.id) {
         leadId = rpcRes.id;
@@ -155,31 +242,48 @@ export async function createLead(
         }
         isSynced = true;
       } else {
-        // Fallback to direct table insertion if RPC is not yet created
-        const { data: insertData, error: insertError } = await supabase
-          .from('leads')
-          .insert([{
-            customer_name: cleanName,
-            phone: cleanPhone,
-            whatsapp: cleanWhatsapp,
-            email: data.email ? sanitizeInputString(data.email, 100) : null,
-            area: cleanArea || 'Dhaka',
-            address: address || null,
-            service_type: data.serviceType || 'Water Tank Cleaning',
-            tank_type: data.tankType || null,
-            tank_capacity: data.tankCapacity || null,
-            message: consolidatedMessage || null,
-            source: (data as any).source || source,
-            status: 'New',
-            lead_status: 'New'
-          }])
-          .select('id, lead_number')
-          .single();
+        const rpcErrCode = (rpcError as any)?.code || '';
+        const rpcErrMsg = (rpcError as any)?.message || '';
+        const isMissingRpc =
+          rpcErrCode === 'PGRST202' ||
+          rpcErrCode === '42883' ||
+          /could not find the function|does not exist/i.test(rpcErrMsg);
 
-        if (!insertError && insertData) {
-          leadId = insertData.id;
-          leadNumber = insertData.lead_number || leadNumber;
-          isSynced = true;
+        // Only fall back to direct insert when the RPC function does not exist yet
+        // AND we are not trying to complete an already-saved incomplete lead row.
+        if (isMissingRpc && !(existingLeadId && isValidUUID(existingLeadId))) {
+          const { data: insertData, error: insertError } = await supabase
+            .from('leads')
+            .insert([{
+              customer_name: cleanName,
+              phone: cleanPhone,
+              whatsapp: cleanWhatsapp,
+              email: data.email ? sanitizeInputString(data.email, 100) : null,
+              area: cleanArea || 'Dhaka',
+              address: address || null,
+              service_type: data.serviceType || 'Water Tank Cleaning',
+              tank_type: data.tankType || null,
+              tank_capacity: data.tankCapacity || null,
+              number_of_tanks: effectiveNumberOfTanks,
+              building_type: data.buildingType ? sanitizeInputString(data.buildingType, 80) : null,
+              tank_location: data.tankLocation ? sanitizeInputString(data.tankLocation, 120) : null,
+              estimated_price: numericEstimate,
+              idempotency_key: effectiveIdempotencyKey,
+              message: consolidatedMessage || null,
+              source: (data as any).source || source,
+              status: 'New',
+              lead_status: 'New'
+            }])
+            .select('id, lead_number')
+            .single();
+
+          if (!insertError && insertData) {
+            leadId = insertData.id;
+            leadNumber = insertData.lead_number || leadNumber;
+            isSynced = true;
+          }
+        } else if (rpcError) {
+          console.warn('[LeadService] complete_customer_lead RPC failed:', rpcErrMsg || rpcError);
         }
       }
     } catch (err: any) {
@@ -191,7 +295,9 @@ export async function createLead(
   const finalLead: QuoteLead = {
     ...data,
     id: leadId,
-    ownershipToken: ownershipToken || (data as any).ownershipToken || getLeadDraft()?.ownershipToken,
+    ownershipToken: effectiveToken || undefined,
+    idempotencyKey: effectiveIdempotencyKey,
+    numberOfTanks: effectiveNumberOfTanks,
     name: cleanName,
     phone: cleanPhone,
     whatsapp: cleanWhatsapp,
@@ -225,15 +331,20 @@ export async function createLead(
     // Ignore storage issues
   }
 
-  // 3. Dispatch Email Notification to Business Owner (Deduplicated)
-  dispatchLeadNotification(finalLead, 'complete_lead').catch(() => {});
-
-  // 4. If offline, enqueue for background sync
-  if (!isSynced) {
-    enqueuePendingSync({ action: 'complete', leadId, payload: finalLead });
+  // 3. Dispatch Email Notification to Business Owner ONLY after confirmed Supabase persistence (Deduplicated)
+  if (isSynced) {
+    dispatchLeadNotification(finalLead, 'complete_lead').catch(() => {});
   }
 
   return finalLead;
+  })();
+
+  inFlightCompleteLeads.set(dedupKey, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    inFlightCompleteLeads.delete(dedupKey);
+  }
 }
 
 /**
@@ -548,7 +659,7 @@ export function exportLeadsToCsv(leads: QuoteLead[]): string {
     `"${(l.numberOfFlats || l.flats || l.buildingType || '').replace(/"/g, '""')}"`,
     `"${(l.preferredDate || 'Flexible').replace(/"/g, '""')}"`,
     `"${(l.preferredTime || 'Flexible').replace(/"/g, '""')}"`,
-    `"${(l.estimatedPrice || 'Pending').replace(/"/g, '""')}"`,
+    `"${String(l.estimatedPrice ?? 'Pending').replace(/"/g, '""')}"`,
     `"${(l.source || 'Website').replace(/"/g, '""')}"`,
     `"${l.status || 'New'}"`,
     `"${(l.message || l.notes || '').replace(/"/g, '""')}"`,
@@ -1001,9 +1112,24 @@ export async function fetchPaginatedLeads(params: {
           address: item.address || undefined,
           serviceType: item.service_type || 'Water Tank Cleaning',
           tankType: item.tank_type || '',
+          tankLocation: item.tank_location || undefined,
           tankCapacity: item.tank_capacity || '',
           numberOfTanks: item.number_of_tanks || 1,
+          numberOfFlats: item.number_of_flats || item.flat_count || undefined,
+          floors: item.building_floors || undefined,
+          flats: item.flat_count || item.number_of_flats || undefined,
+          buildingType: item.building_type || undefined,
+          preferredDate: item.preferred_date || undefined,
+          preferredTime: item.preferred_time || undefined,
+          message: item.message || undefined,
+          notes: item.message || undefined,
+          estimatedPrice: item.estimated_price || undefined,
+          calculatedEstimate: typeof item.estimated_price === 'number' ? item.estimated_price : undefined,
+          source: item.source || 'Website',
           status: (item.status as LeadStatus) || 'New',
+          isAbandoned: Boolean(item.is_abandoned),
+          completionStep: item.completion_step || undefined,
+          lastActiveStepName: item.last_active_step_name || undefined,
           adminNote: item.admin_note || undefined,
           isSyncedToCloud: true,
           createdAt: item.created_at,
@@ -1207,6 +1333,7 @@ export async function flushPendingLeadSync(): Promise<void> {
 // ------------------------------------------------------------------------------
 const NOTIFICATION_CACHE_PREFIX = 'sunviloz_notif_sent_';
 const abandonmentTimers = new Map<string, any>();
+const inFlightNotificationKeys = new Set<string>();
 
 export async function dispatchLeadNotification(
   lead: QuoteLead,
@@ -1214,32 +1341,61 @@ export async function dispatchLeadNotification(
   isRetry = false
 ): Promise<boolean> {
   const cacheKey = `${NOTIFICATION_CACHE_PREFIX}${lead.id || lead.leadNumber}_${eventType}`;
-  if (!isRetry && safeGetItem(cacheKey)) {
-    return true; // Already sent (deduplicated)
+  if (!isRetry && (safeGetItem(cacheKey) || inFlightNotificationKeys.has(cacheKey))) {
+    return true; // Already sent or currently dispatching (deduplicated)
   }
 
   const cleanPhone = normalizeBangladeshiPhone(lead.phone);
   if (cleanPhone.length < 10) return false;
+  if (!isValidUUID(lead.id)) return false;
 
+  const effectiveOwnershipToken = (lead as any).ownershipToken || getLeadDraft()?.ownershipToken || undefined;
+  const payload = {
+    leadId: lead.id,
+    leadNumber: lead.leadNumber,
+    name: lead.name,
+    phone: cleanPhone,
+    whatsapp: lead.whatsapp || cleanPhone,
+    serviceType: lead.serviceType,
+    tankType: lead.tankType,
+    numberOfTanks: lead.numberOfTanks || 1,
+    tankCapacity: lead.tankCapacity,
+    area: lead.area,
+    address: lead.address,
+    message: lead.message,
+    eventType,
+    isRetry,
+    ownershipToken: effectiveOwnershipToken
+  };
+
+  inFlightNotificationKeys.add(cacheKey);
   try {
+    // 1. Primary path: server-side Vercel route with keepalive:true so delivery completes even if visitor immediately closes the tab
+    if (typeof fetch === 'function' && typeof window !== 'undefined') {
+      try {
+        const apiResp = await fetch('/api/leads/notify', {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (apiResp.ok) {
+          safeSetItem(cacheKey, new Date().toISOString());
+          return true;
+        }
+        // If server rejected due to auth/validation/config (not 404 route missing), do not double-trigger blindly unless route absent
+        if (apiResp.status !== 404 && apiResp.status !== 405 && apiResp.status !== 503) {
+          return false;
+        }
+      } catch {
+        // Fall through to Supabase Edge Function fallback
+      }
+    }
+
+    // 2. Fallback path: Supabase Edge Function notify-lead directly
     if (isSupabaseConfigured()) {
       const { error } = await supabase.functions.invoke('notify-lead', {
-        body: {
-          leadId: isValidUUID(lead.id) ? lead.id : undefined,
-          leadNumber: lead.leadNumber,
-          name: lead.name,
-          phone: cleanPhone,
-          whatsapp: lead.whatsapp || cleanPhone,
-          serviceType: lead.serviceType,
-          tankType: lead.tankType,
-          tankCapacity: lead.tankCapacity,
-          area: lead.area,
-          address: lead.address,
-          message: lead.message,
-          eventType,
-          isRetry,
-          ownershipToken: (lead as any).ownershipToken || getLeadDraft()?.ownershipToken
-        }
+        body: payload
       });
 
       if (!error) {
@@ -1249,6 +1405,8 @@ export async function dispatchLeadNotification(
     }
   } catch (err) {
     console.warn('[LeadService] Notification trigger warning:', err);
+  } finally {
+    inFlightNotificationKeys.delete(cacheKey);
   }
   return false;
 }
@@ -1281,6 +1439,45 @@ export async function retryLeadNotification(
     return { success: false, message: 'Invalid lead ID.' };
   }
 
+  // 1. Primary path: Admin-authenticated server route /api/leads/notify
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token;
+    if (accessToken && typeof fetch === 'function' && typeof window !== 'undefined') {
+      const apiResp = await fetch('/api/leads/notify', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({
+          leadId,
+          eventType,
+          isRetry: true
+        })
+      });
+
+      if (apiResp.status !== 404 && apiResp.status !== 405) {
+        const json: any = await apiResp.json().catch(() => ({}));
+        if (apiResp.ok && json?.success) {
+          return {
+            success: true,
+            message: json.message || 'Notification successfully delivered via Resend!'
+          };
+        }
+        if (apiResp.status !== 503) {
+          return {
+            success: false,
+            message: json?.error || json?.message || `Retry failed (HTTP ${apiResp.status}).`
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall through to Supabase Edge Function fallback
+  }
+
+  // 2. Fallback path: Supabase Edge Function notify-lead
   try {
     const { data, error } = await supabase.functions.invoke('notify-lead', {
       body: {
@@ -1298,9 +1495,9 @@ export async function retryLeadNotification(
       return { success: false, message: data.error };
     }
 
-    return { 
-      success: true, 
-      message: data?.message || (data?.status === 'sent' ? 'Notification successfully delivered via Resend!' : 'Notification processed.') 
+    return {
+      success: true,
+      message: data?.message || (data?.status === 'sent' ? 'Notification successfully delivered via Resend!' : 'Notification processed.')
     };
   } catch (err: any) {
     return { success: false, message: err?.message || 'Network error while attempting retry.' };

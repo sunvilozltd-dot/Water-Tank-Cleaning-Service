@@ -11,6 +11,8 @@ import {
 } from '../services/zoneContentService';
 import { ServiceFaqItem } from '../utils/servicesFaqStore';
 import { ArticleImage } from '../types/blog';
+import { PublicCustomerReview } from '../types/review';
+import { detectReviewLanguage } from '../utils/reviewImportUtils';
 import { getProductionDomain } from '../config/siteDomain';
 
 export interface LiveServiceSummary {
@@ -216,6 +218,7 @@ export interface LiveSeoDataset {
   homepageSections: any[];
   homepageRevision: any | null;
   servicesFaqs: ServiceFaqItem[];
+  publicReviews?: PublicCustomerReview[];
   imageRegistry: {
     version?: number;
     updatedAt?: string;
@@ -981,6 +984,84 @@ function mapServiceFaqRow(d: any): ServiceFaqItem {
   };
 }
 
+function normalizePublicReviewRow(row: any): PublicCustomerReview {
+  const description = String(row.description || '').trim();
+  const originalLanguage =
+    row.original_language === 'bn' || row.original_language === 'en'
+      ? row.original_language
+      : detectReviewLanguage(description);
+  const source =
+    row.source === 'owner_import' || row.source === 'website' ? row.source : 'website';
+  const rawRating = Number(row.rating);
+  const rating = Number.isFinite(rawRating) ? Math.min(5, Math.max(1, Math.round(rawRating))) : 5;
+
+  return {
+    id: String(row.id),
+    customerName: String(row.customer_name || 'Customer').trim() || 'Customer',
+    serviceType: String(row.service_type || 'Water Tank Cleaning').trim() || 'Water Tank Cleaning',
+    area: row.area ? String(row.area).trim() || undefined : undefined,
+    rating,
+    description,
+    originalLanguage,
+    translatedTextBn: row.translated_text_bn ? String(row.translated_text_bn).trim() || undefined : undefined,
+    translatedTextEn: row.translated_text_en ? String(row.translated_text_en).trim() || undefined : undefined,
+    source,
+    externalSourceLabel: row.external_source_label
+      ? String(row.external_source_label).trim() || undefined
+      : undefined,
+    isVerifiedGoogle: Boolean(row.is_verified_google),
+    createdAt: String(row.created_at || new Date().toISOString()),
+    approvedAt: row.approved_at ? String(row.approved_at) : undefined
+  };
+}
+
+async function fetchTextOnlyPublicReviews(
+  db: SupabaseClient,
+  timeoutMs: number
+): Promise<PublicCustomerReview[]> {
+  // Strictly text-only public columns from the privacy-safe public_customer_reviews view
+  // (never selects customer_email, google_user_id, photo_url, avatar_url, or moderation notes)
+  const fullSelect =
+    'id, customer_name, service_type, area, rating, description, original_language, translated_text_bn, translated_text_en, source, external_source_label, is_verified_google, created_at, approved_at';
+  const legacyViewSelect =
+    'id, customer_name, service_type, rating, description, is_verified_google, created_at, approved_at';
+
+  let res: { data: any[] | null; error: any } = await safeQuery(
+    db
+      .from('public_customer_reviews')
+      .select(fullSelect)
+      .order('created_at', { ascending: false }),
+    timeoutMs
+  );
+
+  // Backward-compatible fallback if older public_customer_reviews view hasn't been upgraded yet
+  if (res.error && /column .* does not exist/i.test(res.error.message || '')) {
+    res = await safeQuery(
+      db
+        .from('public_customer_reviews')
+        .select(legacyViewSelect)
+        .order('created_at', { ascending: false }),
+      timeoutMs
+    );
+  }
+
+  if (res.error || !Array.isArray(res.data)) {
+    return [];
+  }
+
+  const seenIds = new Set<string>();
+  const normalized: PublicCustomerReview[] = [];
+  for (const row of res.data) {
+    if (!row?.id || seenIds.has(String(row.id))) continue;
+    seenIds.add(String(row.id));
+    const item = normalizePublicReviewRow(row);
+    if (item.description) {
+      normalized.push(item);
+    }
+  }
+  return normalized;
+}
+
 /**
  * Fetches live authoritative public data from Supabase.
  * - Strictly separates query/network failures (`*Ok: false`) from legitimate empty results (`[]`).
@@ -1051,6 +1132,7 @@ export async function fetchLiveSeoDataset(
     homepageSections: [],
     homepageRevision: null,
     servicesFaqs: [],
+    publicReviews: [],
     imageRegistry: null,
     status
   };
@@ -1064,7 +1146,7 @@ export async function fetchLiveSeoDataset(
     return dataset;
   }
 
-  const [siteRes, zonesRes, areasRes, srvRes, blogRes, caseRes, redirRes, homeRes, imgRegRes, faqRes] = await Promise.all([
+  const [siteRes, zonesRes, areasRes, srvRes, blogRes, caseRes, redirRes, homeRes, imgRegRes, faqRes, publicReviewsList] = await Promise.all([
     safeQuery(db.from('site_settings').select('config, updated_at').eq('id', 'primary').maybeSingle(), queryTimeoutMs),
     safeQuery(
       db
@@ -1120,8 +1202,11 @@ export async function fetchLiveSeoDataset(
     safeQuery(
       db.from('services_faqs').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
       queryTimeoutMs
-    )
+    ),
+    fetchTextOnlyPublicReviews(db, queryTimeoutMs)
   ]);
+
+  dataset.publicReviews = publicReviewsList;
 
   const anyFailed = Boolean(
     siteRes.error ||

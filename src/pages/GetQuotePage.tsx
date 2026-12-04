@@ -6,7 +6,7 @@ import { FastMobileQuoteForm } from '../components/FastMobileQuoteForm';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { ShieldCheck, Phone, MessageCircle, Clock, CheckCircle2, Zap, SlidersHorizontal } from 'lucide-react';
-import { trackWhatsAppClick } from '../utils/tracking';
+import { trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
 
 interface GetQuotePageProps {
   onNavigate?: (path: string) => void;
@@ -20,7 +20,7 @@ export const GetQuotePage: React.FC<GetQuotePageProps> = ({ onNavigate }) => {
   const rawWhatsapp = (business.whatsappNumber || '8801609999612').replace(/[^0-9]/g, '');
 
   return (
-    <main className="min-h-screen bg-transparent text-[#172B3A] py-8 px-4 sm:px-6 max-w-7xl mx-auto space-y-10">
+    <main className="min-h-screen bg-transparent text-[#172B3A] pt-8 pb-24 sm:py-10 px-4 sm:px-6 max-w-7xl mx-auto space-y-10">
       <SeoHead
         canonicalPath="/get-quote"
         canonicalUrl="https://sunvilozcleancare.com/get-quote"
@@ -71,29 +71,29 @@ export const GetQuotePage: React.FC<GetQuotePageProps> = ({ onNavigate }) => {
 
         {/* Tab Selection Switch */}
         <div className="pt-3 flex justify-center">
-          <div className="inline-flex p-1 bg-white border border-[#E2E8F0] rounded-2xl shadow-sm">
+          <div className="inline-flex flex-wrap justify-center gap-1 p-1 bg-white border border-[#E2E8F0] rounded-2xl shadow-sm max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('fast')}
-              className={`px-4 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              className={`min-h-[44px] px-3.5 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer ${
                 activeTab === 'fast'
                   ? 'bg-[#0D9488] text-white shadow-md'
                   : 'text-[#64748B] hover:text-[#123047]'
               }`}
             >
-              <Zap className="w-4 h-4 text-amber-300" />
-              <span>{lang === 'bn' ? '১ মিনিটে দ্রুত কোটেশন' : 'Fast 1-Min Quote'}</span>
+              <Zap className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
+              <span>{lang === 'bn' ? 'দ্রুত কোটেশন' : 'Fast Quote'}</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('detailed')}
-              className={`px-4 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all cursor-pointer ${
+              className={`min-h-[44px] px-3.5 sm:px-6 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer ${
                 activeTab === 'detailed'
                   ? 'bg-[#0D9488] text-white shadow-md'
                   : 'text-[#64748B] hover:text-[#123047]'
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4" />
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{lang === 'bn' ? 'বিস্তারিত উইজার্ড' : 'Detailed Wizard'}</span>
             </button>
           </div>
@@ -127,6 +127,7 @@ export const GetQuotePage: React.FC<GetQuotePageProps> = ({ onNavigate }) => {
         <div className="flex flex-wrap items-center justify-center gap-3 shrink-0">
           <a
             href={`tel:${business.phone}`}
+            onClick={() => trackPhoneClick({ source: 'get_quote_page_bottom' })}
             className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#123047] hover:bg-[#1b4363] text-white font-bold text-xs sm:text-sm transition-all flex items-center gap-2 shadow-sm"
           >
             <Phone className="w-4 h-4 text-[#38BDF8]" />

@@ -33,6 +33,18 @@ export const FaqPage: React.FC = () => {
         faqSchema={structuredFaqs}
       />
       <Breadcrumbs items={[{ label: lang === 'bn' ? 'সাধারণ জিজ্ঞাসা' : 'FAQ', href: '/faq' }]} />
+      <header className="text-center max-w-3xl mx-auto space-y-2 pt-2">
+        <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#123047] tracking-tight">
+          {lang === 'bn'
+            ? 'পানির ট্যাংক ও পাইপলাইন পরিষ্কার সম্পর্কিত সাধারণ জিজ্ঞাসা (FAQ)'
+            : 'Water Tank & Pipeline Cleaning Frequently Asked Questions'}
+        </h1>
+        <p className="text-sm sm:text-base text-[#475569]">
+          {lang === 'bn'
+            ? 'ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে ওভারহেড ট্যাংক, রিজার্ভ ট্যাংক এবং পাইপলাইন পরিষ্কারের সময়, প্রক্রিয়া ও কোটেশন সম্পর্কে জরুরি প্রশ্নের উত্তর।'
+            : 'Practical answers about overhead tank, underground reserve tank, and water pipeline cleaning across Dhaka, Gazipur, Narayanganj, and Savar.'}
+        </p>
+      </header>
       <FaqSection />
     </main>
   );

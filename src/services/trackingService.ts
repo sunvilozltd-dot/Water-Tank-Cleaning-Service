@@ -36,23 +36,42 @@ export const DEFAULT_TRACKING_SETTINGS: TrackingSettings = {
  */
 function sanitizeParams(params: Record<string, any>): Record<string, any> {
   const sanitized: Record<string, any> = {};
-  const forbiddenKeys = [
-    'name', 
-    'phone', 
-    'whatsapp', 
-    'email', 
-    'customerName', 
-    'customerPhone', 
-    'address', 
-    'userEmail', 
+  const forbiddenKeys = new Set([
+    'name',
+    'fullname',
+    'full_name',
+    'customername',
+    'customer_name',
+    'phone',
+    'phonenumber',
+    'phone_number',
+    'mobile',
+    'customerphone',
+    'customer_phone',
+    'whatsapp',
+    'whatsapp_number',
+    'email',
+    'emailaddress',
+    'email_address',
+    'customeremail',
+    'customer_email',
+    'useremail',
+    'user_email',
+    'address',
+    'street_address',
     'password',
     'notes',
     'message'
-  ];
+  ]);
+  const phoneLikeRegex = /(?:\+?880|0)1[3-9]\d{8}/;
+  const emailLikeRegex = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+
   for (const [key, value] of Object.entries(params)) {
-    if (!forbiddenKeys.includes(key)) {
-      sanitized[key] = value;
+    if (forbiddenKeys.has(key.toLowerCase())) continue;
+    if (typeof value === 'string' && (phoneLikeRegex.test(value) || emailLikeRegex.test(value))) {
+      continue;
     }
+    sanitized[key] = value;
   }
   return sanitized;
 }

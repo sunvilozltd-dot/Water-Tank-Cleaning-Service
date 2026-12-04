@@ -21,8 +21,9 @@ import {
 import { ServiceItem } from '../types';
 import { CustomFormField, ServiceBookingFormConfig } from '../types/customBookingForm';
 import { getServiceBookingForm } from '../data/defaultServiceBookingForms';
-import { createLead } from '../services/leadService';
+import { createLead, generateIdempotencyKey } from '../services/leadService';
 import { isValidBangladeshiPhone, normalizeBangladeshiPhone } from '../utils/validation';
+import { buildWhatsAppDirectUrl } from '../utils/whatsapp';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { trackEvent, trackLeadSaved, trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
@@ -64,6 +65,7 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
   const [submittedLeadNumber, setSubmittedLeadNumber] = useState<string | null>(null);
   const [generatedWhatsAppUrl, setGeneratedWhatsAppUrl] = useState<string>('');
   const submittingRef = useRef(false);
+  const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
 
   // Get active form config for this service
   const formConfig: ServiceBookingFormConfig = service
@@ -177,7 +179,21 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
         ...customSummaryLines
       ].filter(Boolean).join('\n');
 
-      // 1. Submit lead to database/store
+      // 1. Pre-build WhatsApp fallback URL so it is always available even if the network call throws
+      const waPreviewText = [
+        `*SUNVILOZ Clean Care - সার্ভিস বুকিং রিকোয়েস্ট*`,
+        `*সার্ভিস:* ${serviceTitle}`,
+        `*গ্রাহক:* ${safeName}`,
+        `*মোবাইল:* ${normalizedPhone}`,
+        `*এলাকা:* ${selectedArea}`,
+        addressDetails ? `*ঠিকানা:* ${addressDetails.trim()}` : null,
+        preferredDate ? `*তারিখ:* ${preferredDate} ${preferredTime ? `(${preferredTime})` : ''}` : null,
+        ...customSummaryLines,
+        `অনুগ্রহ করে কোটেশন নিশ্চিত করুন।`
+      ].filter(Boolean).join('\n');
+      setGeneratedWhatsAppUrl(buildWhatsAppDirectUrl(business.whatsappNumber, waPreviewText));
+
+      // 2. Submit lead to database/store with stable idempotency key across retries
       const leadPayload = {
         name: safeName,
         phone: normalizedPhone,
@@ -192,15 +208,14 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
         message: fullMessage,
         customAnswers: answersObject,
         customFormTitle: formConfig.titleBn || formConfig.titleEn || serviceTitle,
-        sourceContext: `Custom Form - ${service.title}`
+        sourceContext: `Custom Form - ${service.title}`,
+        idempotencyKey: idempotencyKeyRef.current
       };
 
-      const result = await createLead(leadPayload, `Custom Form - ${service.title}`);
+      const result = await createLead(leadPayload as any, `Custom Form - ${service.title}`);
       const generatedLeadNumber = result.leadNumber || `LEAD-${Date.now().toString(36).toUpperCase()}`;
 
-      // 2. Generate WhatsApp URL with proper Bangladesh country code
-      const rawWa = (business.whatsappNumber || '8801609999612').replace(/\D/g, '');
-      const validWaNumber = rawWa.startsWith('88') ? rawWa : (rawWa.startsWith('0') ? `88${rawWa}` : `880${rawWa}`);
+      // 3. Update WhatsApp URL with confirmed order reference
       const waText = [
         `*SUNVILOZ Clean Care - সার্ভিস বুকিং রিকোয়েস্ট*`,
         `*অর্ডার নং:* #${generatedLeadNumber}`,
@@ -218,18 +233,19 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
         `অনুগ্রহ করে কোটেশন নিশ্চিত করুন এবং টিম প্রেরণের সময়সূচি জানাবেন।`
       ].filter(Boolean).join('\n');
 
-      const fullWaUrl = `https://wa.me/${validWaNumber}?text=${encodeURIComponent(waText)}`;
+      const fullWaUrl = buildWhatsAppDirectUrl(business.whatsappNumber, waText);
       setGeneratedWhatsAppUrl(fullWaUrl);
 
       if (!result.isSyncedToCloud) {
         setSubmitError(
           lang === 'bn'
-            ? 'সার্ভারে বুকিং সংরক্ষণ করা যায়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন অথবা সরাসরি WhatsApp বা কল করুন।'
-            : 'Could not save booking to server. Please retry or contact us via WhatsApp / Call.'
+            ? 'সার্ভারে বুকিং সংরক্ষণ করা যায়নি। আপনার তথ্য অক্ষুণ্ণ আছে — অনুগ্রহ করে পুনরায় চেষ্টা করুন অথবা সরাসরি WhatsApp বা কল করুন।'
+            : 'Could not save booking to server. Your entered details are preserved — please retry or contact us via WhatsApp / Call.'
         );
         return;
       }
 
+      idempotencyKeyRef.current = generateIdempotencyKey();
       setSubmittedLeadNumber(generatedLeadNumber);
 
       trackLeadSaved(generatedLeadNumber, {
@@ -269,20 +285,20 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative w-full max-w-2xl bg-[#08172C] text-white rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] my-auto border border-cyan-500/30 border-t-4 border-t-cyan-400">
+      <div className="relative w-full max-w-2xl bg-[#08172C] text-white rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh] my-auto border border-cyan-500/30 border-t-4 border-t-cyan-400">
         
         {/* Sticky Header */}
-        <div className="sticky top-0 z-20 bg-[#061426]/98 backdrop-blur-md px-4 sm:px-6 py-4 border-b border-cyan-900/40 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="sticky top-0 z-20 bg-[#061426]/98 backdrop-blur-md px-4 sm:px-6 py-3.5 border-b border-cyan-900/40 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 shrink-0">
-              <Sparkles className="w-5 h-5" />
+              <Sparkles className="w-5 h-5" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-bold tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 uppercase">
                   {lang === 'bn' ? 'কাস্টম বুকিং ফরম' : 'Custom Booking'}
                 </span>
-                <span className="text-xs text-slate-400">Sunviloz Clean Care</span>
+                <span className="text-xs text-slate-400 truncate">Sunviloz Clean Care</span>
               </div>
               <h2 className="text-base sm:text-lg font-extrabold text-white line-clamp-1">
                 {lang === 'bn' 
@@ -295,15 +311,15 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-[#0D2444] hover:bg-[#12315C] text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer focus:outline-none"
-            aria-label="Close"
+            className="min-w-[44px] min-h-[44px] rounded-full bg-[#0D2444] hover:bg-[#12315C] text-slate-300 hover:text-white flex items-center justify-center transition-all cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400"
+            aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-[#08172C] space-y-6">
+        <div className="p-4 sm:p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain flex-1 bg-[#08172C] space-y-6">
 
           {/* SUCCESS SCREEN */}
           {submittedLeadNumber ? (
@@ -391,49 +407,37 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Name (Optional) */}
+                  {/* Phone FIRST on mobile */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-200 mb-1">
-                      আপনার নাম (ঐচ্ছিক)
-                    </label>
-                    <input
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder={lang === 'bn' ? 'যেমন: মোহাম্মদ রহমান (ঐচ্ছিক)' : 'e.g. Rahman (Optional)'}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#040D1A] border border-cyan-900/50 focus:border-cyan-400 text-xs text-white placeholder-slate-500 focus:outline-none transition-all"
-                    />
-                  </div>
-
-                  {/* Phone */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-200 mb-1">
-                      মোবাইল নম্বর (WhatsApp) <span className="text-rose-400">*</span>
+                      {lang === 'bn' ? 'মোবাইল নম্বর (WhatsApp)' : 'Mobile Number (WhatsApp)'} <span className="text-rose-400">*</span>
                     </label>
                     <input
                       type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={customerPhone}
                       onChange={(e) => {
                         setCustomerPhone(e.target.value);
                         if (errors.customerPhone) setErrors(prev => ({ ...prev, customerPhone: '' }));
                       }}
                       placeholder="017XXXXXXXX"
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-[#040D1A] border text-xs text-white placeholder-slate-500 focus:outline-none transition-all ${
+                      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#040D1A] border text-sm text-white placeholder-slate-500 font-mono focus:outline-none transition-all ${
                         errors.customerPhone ? 'border-rose-500 ring-1 ring-rose-500' : 'border-cyan-900/50 focus:border-cyan-400'
                       }`}
                     />
                     {errors.customerPhone && (
-                      <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" />
+                      <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1" role="alert">
+                        <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
                         <span>{errors.customerPhone}</span>
                       </p>
                     )}
                   </div>
 
-                  {/* Area */}
+                  {/* Area SECOND */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-200 mb-1">
-                      ঢাকা শহরের এলাকা <span className="text-rose-400">*</span>
+                      {lang === 'bn' ? 'আপনার এলাকা (ঢাকা, গাজীপুর, নারায়ণগঞ্জ, সাভার)' : 'Your Area'} <span className="text-rose-400">*</span>
                     </label>
                     <select
                       value={selectedArea}
@@ -441,7 +445,7 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
                         setSelectedArea(e.target.value);
                         if (errors.selectedArea) setErrors(prev => ({ ...prev, selectedArea: '' }));
                       }}
-                      className={`w-full px-3.5 py-2.5 rounded-xl bg-[#040D1A] border text-xs text-white focus:outline-none transition-all ${
+                      className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#040D1A] border text-sm text-white focus:outline-none transition-all ${
                         errors.selectedArea ? 'border-rose-500 ring-1 ring-rose-500' : 'border-cyan-900/50 focus:border-cyan-400'
                       }`}
                     >
@@ -453,24 +457,40 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
                       ))}
                     </select>
                     {errors.selectedArea && (
-                      <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" />
+                      <p className="text-[11px] text-rose-400 mt-1 flex items-center gap-1" role="alert">
+                        <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
                         <span>{errors.selectedArea}</span>
                       </p>
                     )}
                   </div>
 
-                  {/* Specific Address */}
+                  {/* Name (Optional) */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-200 mb-1">
-                      বাড়ি / রোড নম্বর / ঠিকানা
+                      {lang === 'bn' ? 'আপনার নাম (ঐচ্ছিক)' : 'Your Name (Optional)'}
                     </label>
                     <input
                       type="text"
+                      autoComplete="name"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder={lang === 'bn' ? 'যেমন: মোহাম্মদ রহমান (ঐচ্ছিক)' : 'e.g. Rahman (Optional)'}
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#040D1A] border border-cyan-900/50 focus:border-cyan-400 text-sm text-white placeholder-slate-500 focus:outline-none transition-all"
+                    />
+                  </div>
+
+                  {/* Specific Address */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-200 mb-1">
+                      {lang === 'bn' ? 'বাড়ি / রোড নম্বর / ঠিকানা' : 'Full Address'}
+                    </label>
+                    <input
+                      type="text"
+                      autoComplete="street-address"
                       value={addressDetails}
                       onChange={(e) => setAddressDetails(e.target.value)}
                       placeholder={lang === 'bn' ? 'যেমন: বাড়ি ১২, রোড ৪, ব্লক সি' : 'House 12, Road 4'}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#040D1A] border border-cyan-900/50 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#040D1A] border border-cyan-900/50 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
                     />
                   </div>
                 </div>
@@ -677,19 +697,19 @@ export const DynamicServiceBookingModal: React.FC<DynamicServiceBookingModalProp
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={() => trackWhatsAppClick({ source: 'custom_booking_error_wa' })}
-                          className="px-3 py-1.5 rounded-lg bg-[#25D366] text-white font-bold text-[11px] inline-flex items-center gap-1"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#25D366] text-white font-bold text-xs inline-flex items-center gap-1.5"
                         >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>WhatsApp-এ কোটেশন নিন</span>
+                          <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          <span>{lang === 'bn' ? 'WhatsApp-এ কোটেশন নিন' : 'Get Quote on WhatsApp'}</span>
                         </a>
                       )}
                       <a
                         href={`tel:${business.phone}`}
                         onClick={() => trackPhoneClick({ source: 'custom_booking_error_call' })}
-                        className="px-3 py-1.5 rounded-lg bg-[#0D2444] border border-cyan-500/30 text-white font-bold text-[11px] inline-flex items-center gap-1"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D2444] border border-cyan-500/30 text-white font-bold text-xs inline-flex items-center gap-1.5"
                       >
-                        <Phone className="w-3.5 h-3.5 text-cyan-300" />
-                        <span>সরাসরি কল করুন</span>
+                        <Phone className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />
+                        <span>{lang === 'bn' ? 'সরাসরি কল করুন' : 'Call Directly'}</span>
                       </a>
                     </div>
                   </div>

@@ -61,17 +61,25 @@ export const OurWorkVideosSection: React.FC<OurWorkVideosSectionProps> = () => {
                   type="button"
                   onClick={() => setPlayerActivated(true)}
                   aria-label={`Play video: ${activeVideo?.titleBn || activeVideo?.title || 'Sunviloz Work Video'}`}
-                  className="relative w-full h-full bg-[#0F2333] flex items-center justify-center group cursor-pointer"
+                  className="relative w-full h-full bg-[#0F2333] flex items-center justify-center group cursor-pointer focus-visible:outline-2 focus-visible:outline-[#38BDF8]"
                 >
-                  <img
-                    src={`https://img.youtube.com/vi/${activeVideoId}/hqdefault.jpg`}
-                    alt={activeVideo?.titleBn || activeVideo?.title || 'Sunviloz Clean Care Work Video'}
-                    loading="lazy"
-                    decoding="async"
-                    width={640}
-                    height={360}
-                    className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
-                  />
+                  <picture className="block w-full h-full">
+                    <source
+                      srcSet={`https://i.ytimg.com/vi_webp/${activeVideoId}/hqdefault.webp`}
+                      type="image/webp"
+                    />
+                    <img
+                      src={`https://i.ytimg.com/vi/${activeVideoId}/hqdefault.jpg`}
+                      alt={activeVideo?.titleBn || activeVideo?.title || 'Sunviloz Clean Care Work Video'}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      sizes="(max-width: 1023px) 100vw, 66vw"
+                      width={640}
+                      height={360}
+                      className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
+                    />
+                  </picture>
                   <span className="absolute inset-0 bg-black/25 group-hover:bg-black/15 transition-colors flex items-center justify-center">
                     <span className="w-16 h-16 rounded-full bg-red-600 text-white flex items-center justify-center shadow-xl group-hover:scale-110 transition-transform">
                       <Play className="w-7 h-7 fill-white ml-1" aria-hidden="true" />
@@ -109,14 +117,14 @@ export const OurWorkVideosSection: React.FC<OurWorkVideosSectionProps> = () => {
                       setActiveVideoId(vid.youtubeId || '');
                       setPlayerActivated(true);
                     }}
-                    className={`w-full text-left p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer ${
+                    className={`w-full min-h-[56px] text-left p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D9488] ${
                       isActive
                         ? 'bg-[#E8F5F3] border-2 border-[#0D9488] text-[#123047] shadow-xs'
                         : 'bg-[#F5FAFC] border-[#E2E8F0] text-[#172B3A] hover:bg-white hover:border-[#0D9488]/40'
                     }`}
                   >
                     <div className="w-10 h-10 rounded-xl bg-white border border-[#E2E8F0] flex items-center justify-center shrink-0 text-[#0D9488]">
-                      <Play className="w-4 h-4 fill-current" />
+                      <Play className="w-4 h-4 fill-current" aria-hidden="true" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-bold truncate text-[#123047]">

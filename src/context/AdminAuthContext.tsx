@@ -51,9 +51,8 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         });
         return true;
       } else {
-        // User exists in auth.users, but is NOT authorized in admin_users table!
-        console.warn('[AdminAuth] User lacks admin privileges in admin_users table. Revoking session.');
-        await supabase.auth.signOut();
+        // User exists in auth.users (e.g., a public Google OAuth customer reviewer) but is NOT in admin_users.
+        // Keep admin state strictly cleared (isAuthenticated = false) without revoking their public Google session.
         setSession(null);
         setUser(null);
         setAdminUser(null);

@@ -64,22 +64,6 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
       priority: 0.9,
       changefreq: 'weekly'
     },
-    '/services/water-pipeline-cleaning': {
-      title: 'Water Pipeline Cleaning Service in Dhaka | পানির পাইপলাইন পরিষ্কার | SUNVILOZ CLEAN CARE',
-      description: `দেয়াল বা টাইলস না ভেঙে পানির পাইপলাইন পরিষ্কার ও হাইড্রো-পালস ফ্লাশিং সার্ভিস ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে। কল: ${phoneDisplay}।`,
-      h1: 'ওয়াটার পাইপলাইন পরিষ্কার ও ফ্লাশিং সার্ভিস (Water Pipeline Cleaning Service)',
-      summary:
-        'বাসাবাড়ি ও ভবনের পানির পাইপলাইনে জমে থাকা আয়রন, মরিচা ও কাদা দেয়াল না ভেঙে হাইড্রো-পালস ফ্লাশিংয়ের মাধ্যমে পরিষ্কার।',
-      breadcrumbs: [
-        { name: 'Home', path: '/' },
-        { name: 'Services', path: '/services' },
-        { name: 'Water Pipeline Cleaning', path: '/services/water-pipeline-cleaning' }
-      ],
-      ogType: 'service',
-      serviceType: 'Water Pipeline Cleaning Service',
-      priority: 0.85,
-      changefreq: 'weekly'
-    },
     '/services/overhead-tank-cleaning': {
       title: 'Overhead Water Tank Cleaning Service in Dhaka | ছাদের পানির ট্যাংক পরিষ্কার | SUNVILOZ CLEAN CARE',
       description: `ছাদের PVC ও RCC ওভারহেড পানির ট্যাংক পরিষ্কার সার্ভিস ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভারে। শ্যাওলা, বালু ও দুর্গন্ধ দূর করতে WhatsApp বা কল: ${phoneDisplay}।`,
@@ -211,17 +195,32 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
       changefreq: 'monthly'
     },
     '/blog': {
-      title: 'পানির ট্যাংক পরিষ্কার ও রক্ষণাবেক্ষণ গাইড | Blog | SUNVILOZ CLEAN CARE',
+      title: 'পানির ট্যাংক ও পাইপলাইন পরিচর্যার গাইড | SUNVILOZ CLEAN CARE',
       description:
-        'পানির ট্যাংক ও পাইপলাইন পরিষ্কার রাখার নিয়ম, পানির পলি ও আয়রন সমস্যা এবং মৌসুমভিত্তিক সতর্কতা নিয়ে পরামর্শ।',
-      h1: 'পানির ট্যাংক ও পাইপলাইন পরিষ্কারের ব্যবহারিক গাইড ও প্রবন্ধ',
-      summary: 'ট্যাংক পরিষ্কার ও পানি সংরক্ষণ স্বাস্থ্যবিধি নিয়ে বাস্তবমুখী তথ্য ও পরামর্শ।',
+        'ঢাকা ও আশপাশের ভবনমালিকদের জন্য ওভারহেড ট্যাংক, রিজার্ভ ট্যাংক ও পানির পাইপলাইন পরিদর্শন, শ্যাওলা ও দুর্গন্ধ প্রতিরোধ এবং নিরাপদ পরিষ্কারের ব্যবহারিক গাইড।',
+      h1: 'পানির ট্যাংক ও পাইপলাইন পরিচর্যার গাইড',
+      summary: 'ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারের বাসাবাড়ি ও অ্যাপার্টমেন্ট ভবনের পানির ট্যাংক পরিদর্শন, নিরাপদ পরিষ্কার, শ্যাওলা ও দুর্গন্ধ নির্ণয় এবং কোটেশন যাচাইয়ের ব্যবহারিক গাইড।',
       breadcrumbs: [
         { name: 'Home', path: '/' },
         { name: 'Blog', path: '/blog' }
       ],
       ogType: 'website',
       priority: 0.8,
+      changefreq: 'weekly'
+    },
+    '/reviews': {
+      title: 'Customer Reviews & Ratings (গ্রাহকদের মতামত) | SUNVILOZ CLEAN CARE',
+      description:
+        'ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে সানভিলোজ ক্লিন কেয়ারের পানির ট্যাংক ও পাইপলাইন পরিষ্কার সার্ভিস সম্পর্কে প্রকৃত গ্রাহকদের রেটিং ও মতামত।',
+      h1: 'গ্রাহকদের মতামত (Customer Reviews)',
+      summary:
+        'সানভিলোজ ক্লিন কেয়ারের প্রকৃত গ্রাহকদের প্রকাশিত রেটিং ও মতামত। ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে ওভারহেড ট্যাংক, রিজার্ভ ট্যাংক ও পানির পাইপলাইন পরিষ্কার সেবার অভিজ্ঞতা।',
+      breadcrumbs: [
+        { name: 'Home', path: '/' },
+        { name: 'Customer Reviews', path: '/reviews' }
+      ],
+      ogType: 'website',
+      priority: 0.85,
       changefreq: 'weekly'
     },
     '/privacy-policy': {

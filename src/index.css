@@ -41,8 +41,8 @@
     -webkit-text-size-adjust: 100%;
     background-color: #F5FAFC;
     color: #172B3A;
-    overflow-x: hidden;
-    max-width: 100vw;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   body {
@@ -51,8 +51,8 @@
     touch-action: manipulation;
     background-color: #F5FAFC;
     color: #172B3A;
-    overflow-x: hidden;
-    max-width: 100vw;
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   /* Accessible focus rings with fresh teal */
@@ -102,10 +102,10 @@
 }
 
 /* ------------------------------------------------------------- */
-/* KEYFRAME ANIMATIONS FOR REALISTIC, GENTLE WATER MOVEMENT      */
+/* ACTIVE KEYFRAME ANIMATIONS                                    */
 /* ------------------------------------------------------------- */
 
-/* 1. Ticker marquee */
+/* 1. Ticker marquee (RunningSpecialOffers) */
 @keyframes marquee {
   0% { transform: translateX(0%); }
   100% { transform: translateX(-33.333333%); }
@@ -116,98 +116,7 @@
   animation: marquee 35s linear infinite;
 }
 
-/* 2. Slow gentle water wave drift */
-@keyframes wave-flow-slow {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(-20px, 4px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-
-@keyframes wave-flow-reverse {
-  0% { transform: translate3d(0, 0, 0); }
-  50% { transform: translate3d(20px, -4px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
-}
-
-.animate-wave-flow {
-  animation: wave-flow-slow 16s ease-in-out infinite;
-  will-change: transform;
-}
-
-.animate-wave-flow-reverse {
-  animation: wave-flow-reverse 20s ease-in-out infinite;
-  will-change: transform;
-}
-
-/* 3. Concentric water ripple expansion */
-@keyframes water-ripple-expand {
-  0% {
-    transform: scale(0.85);
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.25;
-  }
-  100% {
-    transform: scale(1.6);
-    opacity: 0;
-  }
-}
-
-.animate-water-ripple-1 {
-  animation: water-ripple-expand 9s cubic-bezier(0.25, 1, 0.5, 1) infinite;
-}
-
-.animate-water-ripple-2 {
-  animation: water-ripple-expand 9s cubic-bezier(0.25, 1, 0.5, 1) infinite 3s;
-}
-
-.animate-water-ripple-3 {
-  animation: water-ripple-expand 9s cubic-bezier(0.25, 1, 0.5, 1) infinite 6s;
-}
-
-/* 4. Realistic light caustic shimmer */
-@keyframes caustic-drift {
-  0% {
-    transform: translate(0%, 0%) scale(1);
-    opacity: 0.22;
-  }
-  33% {
-    transform: translate(2%, 1.5%) scale(1.03);
-    opacity: 0.32;
-  }
-  66% {
-    transform: translate(-1.5%, 2%) scale(0.98);
-    opacity: 0.20;
-  }
-  100% {
-    transform: translate(0%, 0%) scale(1);
-    opacity: 0.22;
-  }
-}
-
-.animate-caustic-drift {
-  animation: caustic-drift 14s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-/* 5. Soft specular water highlight gleam */
-@keyframes water-gleam {
-  0%, 100% {
-    opacity: 0.15;
-    transform: translateX(-4%);
-  }
-  50% {
-    opacity: 0.35;
-    transform: translateX(4%);
-  }
-}
-
-.animate-water-gleam {
-  animation: water-gleam 12s ease-in-out infinite;
-}
-
-/* 6. Gentle floating water orb pulse */
+/* 2. Gentle floating water orb pulse (AmbientWaterBackground on desktop) */
 @keyframes water-glow-pulse {
   0%, 100% {
     opacity: 0.12;
@@ -221,30 +130,4 @@
 
 .animate-water-glow {
   animation: water-glow-pulse 10s ease-in-out infinite;
-}
-
-/* ------------------------------------------------------------- */
-/* BRAND-THEMED UTILITY CLASSES                                  */
-/* ------------------------------------------------------------- */
-
-/* Clean White Card with subtle border and crisp shadow */
-.water-glass-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  box-shadow: 0 4px 18px -2px rgba(18, 48, 71, 0.06);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.water-glass-card:hover {
-  border-color: #0D9488;
-  box-shadow: 0 10px 30px -4px rgba(13, 148, 136, 0.12);
-}
-
-/* Clean text shield for readability */
-.water-text-shield {
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid #E2E8F0;
-  box-shadow: 0 12px 36px -6px rgba(18, 48, 71, 0.08);
 }

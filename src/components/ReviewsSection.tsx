@@ -1,331 +1,154 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Star, 
-  CheckCircle2, 
-  ExternalLink,
-  ShieldCheck,
-  MapPin,
-  Sparkles,
-  MessageSquare
-} from 'lucide-react';
-import { PublicCustomerReview } from '../types/review';
-import { getPublicApprovedReviews, REVIEWS_CHANGED_EVENT } from '../services/reviewService';
+import React from 'react';
+import { ExternalLink } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
-import { trackGoogleMapsClick, trackGoogleReviewClick } from '../utils/tracking';
+import { DEFAULT_GOOGLE_CONFIG } from '../config/siteDomain';
+import { trackGoogleMapsClick } from '../utils/tracking';
+import type { BusinessConfig } from '../types/siteConfig';
 
-// Code-split heavy review submission modal (only downloaded when user clicks submit review)
-const CustomerReviewModal = React.lazy(() => import('./CustomerReviewModal').then(m => ({ default: m.CustomerReviewModal })));
+interface ReviewsSectionProps {
+  onNavigate?: (path: string) => void;
+}
 
-export const ReviewsSection: React.FC = () => {
+function sanitizeHttpUrl(raw?: string | null): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return '';
+}
+
+export function isDirectWriteReviewUrl(url?: string): boolean {
+  if (!url) return false;
+  const clean = url.trim().toLowerCase();
+  return (
+    clean.includes('g.page/r/') ||
+    clean.includes('/writereview') ||
+    /\/review(?:[/?#]|$)/.test(clean)
+  );
+}
+
+export interface ResolvedGoogleReviewLinks {
+  readGoogleReviewsUrl: string;
+  writeGoogleReviewUrl: string;
+  hasDirectWriteLink: boolean;
+  writeButtonLabelBn: string;
+  writeButtonLabelEn: string;
+}
+
+export function resolveGoogleReviewLinks(
+  business?: Partial<BusinessConfig> | null
+): ResolvedGoogleReviewLinks {
+  const configuredReviewsUrl = sanitizeHttpUrl(business?.googleReviewsUrl);
+  const configuredProfileUrl = sanitizeHttpUrl(business?.googleBusinessProfileUrl);
+  const configuredWriteReviewUrl = sanitizeHttpUrl(
+    business?.googleWriteReviewUrl || DEFAULT_GOOGLE_CONFIG.writeReviewUrl
+  );
+
+  // Official Sunviloz Clean Care Google Maps listing (Reviews tab)
+  const readGoogleReviewsUrl =
+    (configuredReviewsUrl && !isDirectWriteReviewUrl(configuredReviewsUrl)
+      ? configuredReviewsUrl
+      : '') ||
+    configuredProfileUrl ||
+    DEFAULT_GOOGLE_CONFIG.reviewsUrl;
+
+  const directWriteUrl =
+    configuredWriteReviewUrl ||
+    (isDirectWriteReviewUrl(configuredReviewsUrl) ? configuredReviewsUrl : '');
+
+  const hasDirectWriteLink = Boolean(directWriteUrl);
+  const writeGoogleReviewUrl =
+    directWriteUrl || configuredProfileUrl || readGoogleReviewsUrl;
+
+  return {
+    readGoogleReviewsUrl,
+    writeGoogleReviewUrl,
+    hasDirectWriteLink,
+    writeButtonLabelBn: hasDirectWriteLink
+      ? 'আপনার মতামত দিন'
+      : 'Google প্রোফাইলে মতামত দিন',
+    writeButtonLabelEn: hasDirectWriteLink
+      ? 'Write a Google Review'
+      : 'Review on Google Profile'
+  };
+}
+
+export const ReviewsSection: React.FC<ReviewsSectionProps> = () => {
   const { lang } = useLanguage();
   const { business } = useSiteConfig();
-  const [reviews, setReviews] = useState<PublicCustomerReview[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
-  const googleReviewLink = (business?.googleReviewsUrl || '').trim();
-  const googleProfileLink = (business?.googleBusinessProfileUrl || business?.googleMapsDirectionsUrl || '').trim();
-  const showVerifiedGbp = Boolean(business?.gbpVerified && (googleReviewLink || googleProfileLink));
-
-  const fetchReviews = async () => {
-    try {
-      const data = await getPublicApprovedReviews();
-      setReviews(data || []);
-    } catch (err) {
-      console.warn('ReviewsSection notice:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchReviews();
-
-    const handleChanged = () => {
-      fetchReviews();
-    };
-
-    if (typeof window !== 'undefined') {
-      window.addEventListener(REVIEWS_CHANGED_EVENT, handleChanged);
-    }
-
-    return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener(REVIEWS_CHANGED_EVENT, handleChanged);
-      }
-    };
-  }, []);
-
-  const formatDate = (dateStr: string) => {
-    try {
-      const d = new Date(dateStr);
-      if (isNaN(d.getTime())) return dateStr;
-      return d.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-US', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-      });
-    } catch {
-      return dateStr;
-    }
-  };
+  const {
+    readGoogleReviewsUrl,
+    writeGoogleReviewUrl,
+    writeButtonLabelBn,
+    writeButtonLabelEn
+  } = resolveGoogleReviewLinks(business);
 
   return (
-    <section 
-      className="py-16 sm:py-24 bg-[#F5FAFC] border-b border-[#E2E8F0] relative overflow-hidden" 
-      id="reviews-section" 
+    <section
+      className="py-12 sm:py-16 bg-[#F5FAFC] border-b border-[#E2E8F0] overflow-x-clip"
+      id="reviews-section"
       aria-labelledby="reviews-heading"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
-        
-        {/* Section Header */}
-        <div className="max-w-3xl mx-auto text-center space-y-3">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white text-[#0D9488] text-xs font-bold uppercase tracking-wider border border-[#0D9488]/30 shadow-xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#0D9488]" aria-hidden="true" />
-            <span>
-              {showVerifiedGbp
-                ? (lang === 'bn' ? 'গ্রাহকদের রিভিউ ও গুগল প্রোফাইল' : 'Customer Reviews & Google Profile')
-                : (lang === 'bn' ? 'গ্রাহকদের বাস্তব মতামত' : 'Website Customer Reviews')}
-            </span>
-          </div>
-
-          <h2 id="reviews-heading" className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight">
-            {lang === 'bn' ? 'গ্রাহকদের বাস্তব মতামত ও রেটিং' : 'Verified Customer Feedback & Ratings'}
-          </h2>
-
-          <div className="w-20 h-1 bg-gradient-to-r from-transparent via-[#0D9488] to-transparent mx-auto rounded-full" />
-
-          <p className="text-sm sm:text-base text-[#64748B] leading-relaxed max-w-2xl mx-auto">
-            {showVerifiedGbp
-              ? (lang === 'bn'
-                  ? 'আমাদের ওয়েবসাইটে অনুমোদিত গ্রাহক মতামত দেখুন অথবা সরাসরি গুগল বিজনেস প্রোফাইলে আপনার অভিজ্ঞতা শেয়ার করুন।'
-                  : 'Explore approved customer feedback on our website or share your experience on our Google Business Profile.')
-              : (lang === 'bn'
-                  ? 'আমাদের সার্ভিস গ্রহণকারী গ্রাহকদের যাচাইকৃত ওয়েবসাইট রিভিউ দেখুন এবং আপনার অভিজ্ঞতা শেয়ার করুন।'
-                  : 'Explore approved customer reviews submitted after completed water tank and pipeline cleaning services.')}
-          </p>
-        </div>
-
-        {/* ================= GOOGLE BUSINESS PROFILE HERO CARD (ONLY WHEN GBP VERIFIED) ================= */}
-        {showVerifiedGbp && (
-          <div className="bg-white rounded-3xl p-6 sm:p-8 lg:p-10 border border-[#E2E8F0] shadow-sm max-w-4xl mx-auto">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-6 border-b border-[#E2E8F0]">
-              
-              {/* Business Info Header */}
-              <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0 shadow-xs">
-                  <svg className="w-8 h-8" viewBox="0 0 24 24" aria-hidden="true">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                  </svg>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xl sm:text-2xl font-black text-[#123047]">
-                      Sunviloz Clean Care
-                    </h3>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      <span>Google Business Profile</span>
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs text-[#64748B] flex-wrap">
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-[#0D9488]" />
-                      <span>Dhaka, Narayanganj, Gazipur &amp; Savar</span>
-                    </span>
-                    <span>•</span>
-                    <span>Water Tank &amp; Pipeline Cleaning</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* GBP Actions */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-                {googleReviewLink && (
-                  <a
-                    href={googleReviewLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => trackGoogleReviewClick({ source: 'reviews_section_gbp' })}
-                    className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0D9488] to-[#14B8A6] hover:from-[#0f766e] hover:to-[#0D9488] text-white text-sm font-bold flex items-center justify-center gap-2.5 shadow-md shadow-[#0D9488]/25 transition-all transform hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
-                  >
-                    <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
-                    <span>{lang === 'bn' ? 'গুগলে রিভিউ দিন' : 'Review on Google'}</span>
-                    <ExternalLink className="w-4 h-4 text-white/90" />
-                  </a>
-                )}
-
-                {googleProfileLink && (
-                  <a
-                    href={googleProfileLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => trackGoogleMapsClick({ source: 'reviews_section_maps' })}
-                    className="px-4 py-3 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 text-[#123047] border border-[#E2E8F0] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <span>{lang === 'bn' ? 'প্রোফাইল দেখুন' : 'View Profile'}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-[#64748B]" />
-                  </a>
-                )}
-              </div>
-
-            </div>
-
-            {/* Three Trust Pillars */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 text-xs text-[#475569]">
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <ShieldCheck className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block font-bold text-[#123047]">যাচাইকৃত মতামত</strong>
-                  <span>গুগল অ্যাকাউন্ট লগইন ও অ্যাডমিন যাচাইয়ের পর প্রকাশিত।</span>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <MessageSquare className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block font-bold text-[#123047]">বাস্তব গ্রাহক মতামত</strong>
-                  <span>কোনো ফেক বা মনগড়া রিভিউ প্রদর্শন করা হয় না।</span>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-                <Sparkles className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block font-bold text-[#123047]">স্বচ্ছ সার্ভিস অভিজ্ঞতা</strong>
-                  <span>কাজ শেষে সরাসরি আপনার মতামত প্রদান করুন।</span>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        )}
-
-        {/* ================= REVIEWS FEED OR EMPTY STATE ================= */}
-        {loading ? (
-          <div className="py-8 text-center text-slate-400 space-y-2">
-            <div className="w-8 h-8 rounded-full border-2 border-[#0D9488]/30 border-t-[#0D9488] animate-spin mx-auto" />
-            <p className="text-xs text-[#64748B]">রিভিউ লোড হচ্ছে...</p>
-          </div>
-        ) : reviews.length === 0 ? (
-          /* Empty State Card matching screenshot */
-          <div className="bg-white rounded-3xl p-8 sm:p-12 border border-[#E2E8F0] shadow-sm max-w-xl mx-auto text-center space-y-4 animate-fadeIn">
-            {/* Star in soft amber squircle */}
-            <div className="w-14 h-14 rounded-2xl bg-[#FFF7ED] text-[#F59E0B] flex items-center justify-center mx-auto">
-              <Star className="w-7 h-7 fill-[#F59E0B] text-[#F59E0B]" />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-xl sm:text-2xl font-bold text-[#123047] tracking-tight">
-                {lang === 'bn' ? 'এখনো কোনো গ্রাহক রিভিউ অনুমোদিত হয়নি' : 'No Customer Reviews Approved Yet'}
-              </h3>
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed max-w-lg mx-auto">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 lg:p-10 border border-[#E2E8F0] shadow-xs">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6 lg:gap-8">
+            {/* Heading & Description */}
+            <div className="min-w-0 max-w-2xl space-y-2.5">
+              <h2
+                id="reviews-heading"
+                className="text-2xl sm:text-3xl font-black text-[#123047] tracking-tight leading-snug"
+              >
                 {lang === 'bn'
-                  ? 'আমাদের সার্ভিস গ্রহণ করে থাকলে আপনিই প্রথম রিভিউ দিন! প্রতিটি রিভিউ গুগল আইডিতে যাচাই করে অ্যাডমিন অনুমোদনের পর প্রকাশিত হয়।'
-                  : 'If you have used our service, you be the first to leave a review! Every review is verified with Google ID and published after admin review.'}
-              </p>
+                  ? 'আমাদের সেবা সম্পর্কে গ্রাহকদের মতামত'
+                  : 'What Our Customers Say'}
+              </h2>
+
+              {lang === 'bn' ? (
+                <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
+                  সানভিলোজ ক্লিন কেয়ারের সেবা নিয়ে গ্রাহকদের অভিজ্ঞতা পড়ুন।
+                  <br className="hidden sm:inline" />{' '}
+                  আমাদের সেবা নিয়ে থাকলে Google-এ আপনার মতামত জানান।
+                </p>
+              ) : (
+                <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
+                  Read what customers say about Sunviloz Clean Care. If you’ve used our service,
+                  share your experience on Google.
+                </p>
+              )}
             </div>
 
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => setIsReviewModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] text-white text-sm font-bold shadow-md shadow-[#0D9488]/20 transition-all cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0"
+            {/* Action Buttons (Side-by-side on desktop, stacked full-width on mobile) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+              <a
+                href={readGoogleReviewsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackGoogleMapsClick({ source: 'homepage_google_reviews_read' })}
+                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] text-white text-sm font-bold shadow-xs transition-colors text-center leading-snug whitespace-normal sm:whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#0D9488]"
               >
-                <span>{lang === 'bn' ? '+ রিভিউ ফর্ম পূরণ করুন' : '+ Submit a Review'}</span>
-              </button>
+                <span>
+                  {lang === 'bn' ? 'Google-এ রিভিউ দেখুন' : 'Read Google Reviews'}
+                </span>
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
+
+              <a
+                href={writeGoogleReviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackGoogleMapsClick({ source: 'homepage_google_reviews_write' })}
+                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-[#F0FDFA] text-[#0D9488] border-2 border-[#0D9488] text-sm font-bold transition-colors text-center leading-snug whitespace-normal sm:whitespace-nowrap focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+              >
+                <span>
+                  {lang === 'bn' ? writeButtonLabelBn : writeButtonLabelEn}
+                </span>
+                <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </a>
             </div>
           </div>
-        ) : (
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto pt-4">
-              {reviews.map((rev) => (
-                <div
-                  key={rev.id}
-                  className="bg-white rounded-3xl p-6 border border-[#E2E8F0] shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-[#0D9488] font-bold flex items-center justify-center shrink-0 overflow-hidden">
-                          {rev.avatarUrl ? (
-                            <img src={rev.avatarUrl} alt={rev.customerName} className="w-full h-full object-cover" />
-                          ) : (
-                            <span>{rev.customerName.charAt(0).toUpperCase()}</span>
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-[#123047] truncate">
-                            {rev.customerName}
-                          </h4>
-                          <div className="flex items-center gap-1 text-[11px] text-emerald-600 font-semibold">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
-                            <span>{lang === 'bn' ? 'ওয়েবসাইট রিভিউ' : 'Website Review'}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <span className="text-[11px] text-slate-400 shrink-0">
-                        {formatDate(rev.createdAt)}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1 text-[#F59E0B]">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <Star 
-                          key={s} 
-                          className={`w-4 h-4 ${
-                            rev.rating >= s ? 'fill-[#F59E0B] text-[#F59E0B]' : 'text-slate-200'
-                          }`} 
-                        />
-                      ))}
-                    </div>
-
-                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                      "{rev.description}"
-                    </p>
-                  </div>
-
-                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-                    <span className="font-medium text-[#0D9488]">{rev.serviceType}</span>
-                    <span className="flex items-center gap-1 text-slate-400">
-                      <span>{lang === 'bn' ? 'গ্রাহক মতামত' : 'Customer Feedback'}</span>
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="text-center pt-2">
-              <button
-                type="button"
-                onClick={() => setIsReviewModalOpen(true)}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] text-white text-sm font-bold shadow-md shadow-[#0D9488]/20 transition-all cursor-pointer transform hover:-translate-y-0.5 active:translate-y-0"
-              >
-                <span>{lang === 'bn' ? '+ রিভিউ ফর্ম পূরণ করুন' : '+ Submit a Review'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-
+        </div>
       </div>
-
-      {/* Customer Review Submission Modal (Loaded on demand) */}
-      {isReviewModalOpen && (
-        <React.Suspense fallback={null}>
-          <CustomerReviewModal
-            isOpen={isReviewModalOpen}
-            onClose={() => setIsReviewModalOpen(false)}
-            onReviewSubmitted={fetchReviews}
-          />
-        </React.Suspense>
-      )}
     </section>
   );
 };

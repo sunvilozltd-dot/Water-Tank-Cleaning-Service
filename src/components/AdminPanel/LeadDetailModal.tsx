@@ -159,8 +159,22 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
               </div>
               <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
                 <span className="text-slate-400 block">Quantity</span>
-                <span className="font-medium text-white">{lead.numberOfTanks} tank(s)</span>
+                <span className="font-medium text-white">{lead.numberOfTanks || 1} tank(s)</span>
               </div>
+              {lead.buildingType && (
+                <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                  <span className="text-slate-400 block">Building Type</span>
+                  <span className="font-medium text-white">{lead.buildingType}</span>
+                </div>
+              )}
+              {(lead.floors || lead.flats || lead.numberOfFlats) && (
+                <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
+                  <span className="text-slate-400 block">Floors / Flats</span>
+                  <span className="font-medium text-white">
+                    {[lead.floors, lead.flats || lead.numberOfFlats].filter(Boolean).join(' • ')}
+                  </span>
+                </div>
+              )}
               <div className="p-3 rounded-lg bg-slate-950 border border-slate-800">
                 <span className="text-slate-400 block">Calculated System Est.</span>
                 <span className="font-bold text-emerald-400 font-mono">

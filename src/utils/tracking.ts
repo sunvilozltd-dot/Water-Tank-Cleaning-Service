@@ -33,7 +33,7 @@ export function trackEvent(
 
 export function trackPhoneClick(sourceOrMetadata: string | Record<string, any> = {}): void {
   const metadata = typeof sourceOrMetadata === 'string' ? { source: sourceOrMetadata } : (sourceOrMetadata || {});
-  trackEvent('click_call', { channel: 'phone', ...metadata }, { isConversion: true });
+  trackEvent('click_call', { channel: 'phone', engagement_type: 'contact_click', ...metadata }, { isConversion: false });
   logCtaEvent('click_call', {
     sourcePage: String(metadata.source || (typeof window !== 'undefined' ? window.location.pathname : '/')),
     area: metadata.area ? String(metadata.area) : undefined,
@@ -43,7 +43,7 @@ export function trackPhoneClick(sourceOrMetadata: string | Record<string, any> =
 
 export function trackWhatsAppClick(sourceOrMetadata: string | Record<string, any> = {}): void {
   const metadata = typeof sourceOrMetadata === 'string' ? { source: sourceOrMetadata } : (sourceOrMetadata || {});
-  trackEvent('click_whatsapp', { channel: 'whatsapp', ...metadata }, { isConversion: true });
+  trackEvent('click_whatsapp', { channel: 'whatsapp', engagement_type: 'contact_click', ...metadata }, { isConversion: false });
   logCtaEvent('click_whatsapp', {
     sourcePage: String(metadata.source || (typeof window !== 'undefined' ? window.location.pathname : '/')),
     area: metadata.area ? String(metadata.area) : undefined,
@@ -81,11 +81,11 @@ export function trackContactFormSubmit(metadata: Record<string, any> = {}): void
 }
 
 export function trackGoogleMapsClick(metadata: Record<string, any> = {}): void {
-  trackEvent('google_maps_click', { platform: 'google_maps', ...metadata }, { isConversion: true });
+  trackEvent('google_maps_click', { platform: 'google_maps', engagement_type: 'external_profile', ...metadata }, { isConversion: false });
 }
 
 export function trackGoogleReviewClick(metadata: Record<string, any> = {}): void {
-  trackEvent('google_review_click', { platform: 'google_reviews', ...metadata }, { isConversion: true });
+  trackEvent('google_review_click', { platform: 'google_reviews', engagement_type: 'external_profile', ...metadata }, { isConversion: false });
 }
 
 export function trackPageView(pagePath: string, pageTitle?: string): void {

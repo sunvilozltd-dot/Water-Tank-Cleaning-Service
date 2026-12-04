@@ -1,571 +1,560 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, 
-  Star, 
-  Upload, 
-  CheckCircle2, 
-  AlertCircle, 
-  ShieldCheck, 
-  Sparkles, 
-  Camera, 
-  Trash2,
-  LogOut,
-  UserCheck
+import {
+  X,
+  Star,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  MapPin,
+  Globe,
+  RotateCcw
 } from 'lucide-react';
-import { 
-  AVAILABLE_REVIEW_SERVICES, 
-  GoogleReviewUser 
+import {
+  AVAILABLE_REVIEW_SERVICE_OPTIONS,
+  PublicCustomerReview
 } from '../types/review';
-import { 
-  submitCustomerReview, 
-  getStoredGoogleReviewer, 
-  saveGoogleReviewer, 
-  clearGoogleReviewer,
-  hasAlreadyReviewedService 
+import {
+  generateUUID,
+  submitCustomerReview
 } from '../services/reviewService';
-import { compressImageFile } from '../utils/imageCompressor';
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
+import { useLanguage } from '../context/LanguageContext';
 
 interface CustomerReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onReviewSubmitted?: () => void;
+  onReviewSubmitted?: (review?: PublicCustomerReview) => void;
+  preselectedService?: string;
 }
 
 export const CustomerReviewModal: React.FC<CustomerReviewModalProps> = ({
   isOpen,
   onClose,
-  onReviewSubmitted
+  onReviewSubmitted,
+  preselectedService
 }) => {
-  const [googleUser, setGoogleUser] = useState<GoogleReviewUser | null>(null);
-  const [isSigningInGoogle, setIsSigningInGoogle] = useState(false);
+  const { lang } = useLanguage();
+
+  // Guest review form state (text-only: no account, email, phone, photo, or attachment)
   const [customerName, setCustomerName] = useState('');
-  const [serviceType, setServiceType] = useState(AVAILABLE_REVIEW_SERVICES[0]);
+  const [serviceType, setServiceType] = useState(
+    preselectedService || AVAILABLE_REVIEW_SERVICE_OPTIONS[0].value
+  );
+  const [area, setArea] = useState('');
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number>(0);
   const [description, setDescription] = useState('');
-  const [photoUrl, setPhotoUrl] = useState<string>('');
-  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
 
-  // Status State
-  const [submitting, setSubmitting] = useState(false);
+  // Stable idempotency key per draft so retrying after transient failure never duplicates
+  const clientRequestIdRef = useRef<string>(generateUUID());
+
+  // Submission status
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-  const [duplicateWarning, setDuplicateWarning] = useState('');
+  const [canRetry, setCanRetry] = useState(false);
+  const [submittedReview, setSubmittedReview] = useState<PublicCustomerReview | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isOpen && preselectedService) {
+      setServiceType(preselectedService);
+    }
+  }, [isOpen, preselectedService]);
 
-  // 1. Check for existing genuine Google reviewer session on mount
   useEffect(() => {
     if (!isOpen) return;
-    
-    // Check local reviewer session
-    const existing = getStoredGoogleReviewer();
-    if (existing) {
-      setGoogleUser(existing);
-      setCustomerName(existing.name || '');
-    }
-    
-    // Verify with active Supabase auth session
-    if (isSupabaseConfigured()) {
-      supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user && user.email) {
-          const provider = user.app_metadata?.provider || user.identities?.find(i => i.provider === 'google')?.provider;
-          if (provider === 'google') {
-            const verified: GoogleReviewUser = {
-              email: user.email.toLowerCase(),
-              name: user.user_metadata?.full_name || user.user_metadata?.name || user.email.split('@')[0],
-              avatarUrl: user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
-              googleId: user.id
-            };
-            setGoogleUser(verified);
-            saveGoogleReviewer(verified);
-            setCustomerName(verified.name);
-          }
-        }
-      }).catch(() => {
-        // Ignore network error on auth check
-      });
-    }
-  }, [isOpen]);
-
-  // Check duplicates when serviceType or googleUser changes
-  useEffect(() => {
-    if (googleUser?.email && serviceType) {
-      hasAlreadyReviewedService(googleUser.email, serviceType).then(already => {
-        if (already) {
-          setDuplicateWarning('আপনি এই Google Account দিয়ে ইতিমধ্যে এই সার্ভিসের জন্য একটি রিভিউ দিয়েছেন। অন্য সার্ভিসের জন্য রিভিউ দিতে ড্রপডাউন পরিবর্তন করুন।');
-        } else {
-          setDuplicateWarning('');
-        }
-      });
-    }
-  }, [googleUser, serviceType]);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, isSubmitting]);
 
   if (!isOpen) return null;
 
-  // Real Google Sign-In Trigger via Supabase OAuth
-  const handleGoogleSignIn = async () => {
-    setIsSigningInGoogle(true);
-    setErrorMsg('');
-
-    try {
-      if (!isSupabaseConfigured()) {
-        setErrorMsg('Supabase সংযোগ উপলব্ধ নয়। রিভিউ জমা দিতে ইন্টারনেট সংযোগ ও কনফিগারেশন পরীক্ষা করুন।');
-        return;
-      }
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: window.location.href,
-          queryParams: {
-            access_type: 'offline',
-            prompt: 'select_account'
-          }
-        }
-      });
-
-      if (error) {
-        setErrorMsg(`গুগল সাইন-ইন শুরু করা যায়নি: ${error.message}`);
-      }
-    } catch (err: any) {
-      setErrorMsg(`গুগল সাইন-ইন সংযোগে সমস্যা হয়েছে: ${err?.message || 'অনুগ্রহ করে আবার চেষ্টা করুন'}`);
-    } finally {
-      setIsSigningInGoogle(false);
-    }
-  };
-
-  const handleSignOutGoogle = () => {
-    clearGoogleReviewer();
-    setGoogleUser(null);
+  const resetDraft = () => {
     setCustomerName('');
+    setServiceType(preselectedService || AVAILABLE_REVIEW_SERVICE_OPTIONS[0].value);
+    setArea('');
+    setRating(5);
+    setHoverRating(0);
+    setDescription('');
+    setHoneypot('');
     setErrorMsg('');
-    setDuplicateWarning('');
+    setCanRetry(false);
+    setSubmittedReview(null);
+    clientRequestIdRef.current = generateUUID();
   };
 
-  // Photo Upload Handler with Automatic Compression
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg('অনুগ্রহ করে শুধুমাত্র ছবি ফাইল (JPEG, PNG, WebP) আপলোড করুন');
-      return;
+  const handleClose = () => {
+    if (isSubmitting) return;
+    if (submittedReview) {
+      resetDraft();
+    } else {
+      setErrorMsg('');
+      setCanRetry(false);
     }
-
-    setIsUploadingPhoto(true);
-    setErrorMsg('');
-
-    try {
-      const compressedDataUrl = await compressImageFile(file, {
-        maxWidth: 800,
-        maxHeight: 600,
-        quality: 0.78
-      });
-      setPhotoUrl(compressedDataUrl);
-    } catch {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setPhotoUrl(event.target?.result as string);
-      };
-      reader.readAsDataURL(file);
-    } finally {
-      setIsUploadingPhoto(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+    onClose();
   };
 
-  // Form Submit Handler
-  const handleSubmitReview = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setErrorMsg('');
+    setCanRetry(false);
 
-    if (!googleUser) {
-      setErrorMsg('রিভিউ জমা দিতে অনুগ্রহ করে প্রথমে Google Account দিয়ে সাইন ইন করুন');
+    const trimmedName = customerName.trim();
+    const trimmedDesc = description.trim();
+    const trimmedArea = area.trim();
+
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে ২ থেকে ১২০ অক্ষরের মধ্যে আপনার নাম লিখুন।'
+          : 'Please enter a display name between 2 and 120 characters.'
+      );
       return;
     }
 
-    if (!customerName.trim()) {
-      setErrorMsg('অনুগ্রহ করে আপনার নাম লিখুন');
+    if (!serviceType) {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে সার্ভিসের ধরন নির্বাচন করুন।'
+          : 'Please select a service type.'
+      );
       return;
     }
 
-    if (!description.trim() || description.trim().length < 10) {
-      setErrorMsg('অনুগ্রহ করে কমপক্ষে ১০ অক্ষরের বিস্তারিত রিভিউ লিখুন');
+    if (trimmedArea.length > 80) {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'এলাকার নাম সর্বোচ্চ ৮০ অক্ষরের মধ্যে হতে হবে।'
+          : 'Area must be 80 characters or fewer.'
+      );
       return;
     }
 
-    if (duplicateWarning) {
-      setErrorMsg(duplicateWarning);
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে ১ থেকে ৫ স্টারের মধ্যে রেটিং নির্বাচন করুন।'
+          : 'Please select a rating between 1 and 5 stars.'
+      );
       return;
     }
 
-    setSubmitting(true);
+    if (trimmedDesc.length < 10) {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে কমপক্ষে ১০ অক্ষরের মধ্যে আপনার অভিজ্ঞতা লিখুন।'
+          : 'Please write at least 10 characters about your service experience.'
+      );
+      return;
+    }
 
+    if (trimmedDesc.length > 1000) {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'রিভিউ সর্বোচ্চ ১০০০ অক্ষরের মধ্যে হতে হবে।'
+          : 'Review text must be 1000 characters or fewer.'
+      );
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
       const res = await submitCustomerReview({
-        customerName: customerName.trim(),
-        customerEmail: googleUser.email,
-        googleUserId: googleUser.googleId,
+        customerName: trimmedName,
         serviceType,
+        area: trimmedArea || undefined,
         rating,
-        description: description.trim(),
-        photoUrl: photoUrl || undefined,
-        avatarUrl: googleUser.avatarUrl || undefined
+        description: trimmedDesc,
+        clientRequestId: clientRequestIdRef.current,
+        honeypot
       });
 
-      if (!res.success) {
-        setErrorMsg(res.message);
+      if (res.success && res.review) {
+        setSubmittedReview(res.review);
+        clientRequestIdRef.current = generateUUID();
+        onReviewSubmitted?.(res.review);
       } else {
-        setSuccessMsg(res.message);
-        if (onReviewSubmitted) onReviewSubmitted();
+        setErrorMsg(
+          res.message ||
+            (lang === 'bn'
+              ? 'রিভিউ সংরক্ষণ করা যায়নি। আপনার লেখাটি অক্ষত আছে — অনুগ্রহ করে আবার চেষ্টা করুন।'
+              : 'Could not save your review. Your draft is preserved — please retry.')
+        );
+        setCanRetry(true);
       }
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'রিভিউ জমা দিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
+    } catch {
+      setErrorMsg(
+        lang === 'bn'
+          ? 'সংযোগ ত্রুটির কারণে রিভিউ সংরক্ষণ করা যায়নি। আপনার লেখাটি অক্ষত আছে — অনুগ্রহ করে আবার চেষ্টা করুন।'
+          : 'A connection error prevented saving your review. Your draft is preserved — please retry.'
+      );
+      setCanRetry(true);
     } finally {
-      setSubmitting(false);
+      setIsSubmitting(false);
     }
   };
 
-  const starLabels: Record<number, { bn: string; en: string }> = {
-    1: { bn: '১ স্টার — অসন্তোষজনক', en: '1 Star — Unsatisfactory' },
-    2: { bn: '২ স্টার — মোটামুটি', en: '2 Stars — Fair' },
-    3: { bn: '৩ স্টার — ভালো সার্ভিস', en: '3 Stars — Good' },
-    4: { bn: '৪ স্টার — খুব ভালো', en: '4 Stars — Very Good' },
-    5: { bn: '৫ স্টার — চমৎকার ও অসাধারণ!', en: '5 Stars — Excellent!' },
+  const activeStar = hoverRating || rating;
+  const ratingLabelsBn: Record<number, string> = {
+    5: 'চমৎকার সার্ভিস (৫/৫)',
+    4: 'খুব ভালো সার্ভিস (৪/৫)',
+    3: 'মোটামুটি ভালো (৩/৫)',
+    2: 'আরও ভালো হতে পারত (২/৫)',
+    1: 'অসন্তুষ্ট (১/৫)'
+  };
+  const ratingLabelsEn: Record<number, string> = {
+    5: 'Excellent Service (5/5)',
+    4: 'Very Good Service (4/5)',
+    3: 'Satisfactory (3/5)',
+    2: 'Needs Improvement (2/5)',
+    1: 'Poor Experience (1/5)'
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn overflow-y-auto">
-      <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-200 overflow-hidden my-auto">
-        
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="review-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
+      <div className="bg-white border border-[#E2E8F0] rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden relative my-auto max-h-[92vh] flex flex-col">
         {/* Modal Header */}
-        <div className="bg-[#123047] text-white p-5 sm:p-6 flex items-center justify-between">
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0D9488]/30 text-[#38BDF8] text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>সানভিলোজ ক্লিন কেয়ার গ্রাহক মতামত</span>
-            </div>
-            <h3 className="text-lg sm:text-xl font-black text-white">
-              সার্ভিস রিভিউ ও মতামত দিন
-            </h3>
+        <div className="px-5 py-4 sm:px-6 sm:py-5 bg-[#123047] text-white flex items-center justify-between gap-4 shrink-0">
+          <div className="min-w-0">
+            <h2
+              id="review-modal-title"
+              className="text-lg sm:text-xl font-black tracking-tight"
+            >
+              {lang === 'bn' ? 'আপনার রিভিউ লিখুন' : 'Write a Customer Review'}
+            </h2>
+            <p className="text-xs text-slate-300 mt-0.5">
+              {lang === 'bn'
+                ? 'কোনো অ্যাকাউন্ট বা লগইন ছাড়াই সরাসরি আপনার অভিজ্ঞতা শেয়ার করুন।'
+                : 'Share your service experience directly — no account or login required.'}
+            </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors"
+            onClick={handleClose}
+            disabled={isSubmitting}
+            aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer disabled:opacity-50"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Content */}
-        <div className="p-5 sm:p-7 space-y-6">
+        {/* Scrollable Content */}
+        <div className="p-5 sm:p-6 overflow-y-auto">
+          {submittedReview ? (
+            /* Confirmed Database-Published State */
+            <div className="py-5 text-center space-y-5">
+              <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-9 h-9 text-emerald-600" />
+              </div>
 
-          {/* Success Screen */}
-          {successMsg ? (
-            <div className="py-8 text-center space-y-4">
-              <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-10 h-10" />
+              <div className="space-y-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F0FDFA] border border-[#0D9488]/25 text-xs font-bold text-[#0D9488]">
+                  <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{lang === 'bn' ? 'ওয়েবসাইটের রিভিউ' : 'Website Review'}</span>
+                </span>
+
+                <h3 className="text-xl font-black text-[#123047]">
+                  {lang === 'bn'
+                    ? 'আপনার রিভিউটি প্রকাশিত হয়েছে!'
+                    : 'Your Review Is Now Live!'}
+                </h3>
+                <p className="text-xs sm:text-sm text-[#475569] max-w-md mx-auto leading-relaxed">
+                  {lang === 'bn'
+                    ? 'সানভিলোজ ক্লিন কেয়ার সম্পর্কে আপনার মূল্যবান মতামত দেওয়ার জন্য ধন্যবাদ। আপনার রিভিউটি সফলভাবে ডাটাবেজে সংরক্ষিত ও প্রকাশিত হয়েছে।'
+                    : 'Thank you for sharing your feedback with SUNVILOZ CLEAN CARE. Your review has been confirmed and published on our website.'}
+                </p>
               </div>
-              <h4 className="text-xl font-extrabold text-[#123047]">
-                রিভিউ সফলভাবে জমা হয়েছে!
-              </h4>
-              <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-                {successMsg}
-              </p>
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-500 text-left space-y-1.5">
-                <div className="font-semibold text-slate-700 flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#0D9488]" />
-                  <span>রিভিউ নিরাপত্তা ও স্বচ্ছতা নীতি:</span>
+
+              <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 text-left space-y-2 max-w-md mx-auto">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-[#123047]">
+                    {submittedReview.customerName}
+                  </span>
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star
+                        key={s}
+                        className={`w-3.5 h-3.5 ${
+                          submittedReview.rating >= s
+                            ? 'fill-[#F59E0B] text-[#F59E0B]'
+                            : 'text-slate-300'
+                        }`}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <p>• আপনার রিভিউটি সফলভাবে লাইভ প্রকাশিত হয়েছে এবং ওয়েবসাইটের রেটিং হিসাবে অন্তর্ভুক্ত হয়েছে।</p>
-                <p>• আপনার Google ইমেইল এড্রেস সম্পূর্ণ সুরক্ষিত ও গোপনীয় এবং কখনোই ওয়েবসাইটে প্রকাশ করা হবে না।</p>
+                <p className="text-xs text-[#334155] leading-relaxed whitespace-pre-line break-words">
+                  {submittedReview.description}
+                </p>
               </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-6 py-2.5 bg-[#0D9488] hover:bg-[#0f766e] text-white font-bold rounded-xl text-sm transition-all shadow-md"
-                >
-                  ঠিক আছে (Close)
-                </button>
-              </div>
+
+              <button
+                type="button"
+                onClick={handleClose}
+                className="w-full sm:w-auto px-8 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] text-white text-sm font-bold transition-colors cursor-pointer"
+              >
+                {lang === 'bn' ? 'রিভিউ তালিকা দেখুন' : 'Back to Reviews'}
+              </button>
             </div>
           ) : (
-            <>
-              {/* Error Message Alert */}
-              {errorMsg && (
-                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs sm:text-sm text-rose-700 flex items-start gap-2.5">
-                  <AlertCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
-                  <span>{errorMsg}</span>
-                </div>
-              )}
-
-              {/* Duplicate Warning */}
-              {duplicateWarning && (
-                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs sm:text-sm text-amber-800 flex items-start gap-2.5">
-                  <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                  <span>{duplicateWarning}</span>
-                </div>
-              )}
-
-              {/* STEP 1: Google Account Verification */}
-              {!googleUser ? (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-center space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center mx-auto">
-                    {/* Official Google 'G' icon */}
-                    <svg className="w-6 h-6" viewBox="0 0 24 24">
-                      <path
-                        fill="#4285F4"
-                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                      />
-                      <path
-                        fill="#34A853"
-                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                      />
-                      <path
-                        fill="#FBBC05"
-                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                      />
-                      <path
-                        fill="#EA4335"
-                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                      />
-                    </svg>
-                  </div>
-
-                  <div>
-                    <h4 className="text-sm font-bold text-[#123047]">
-                      Google Account দিয়ে ভেরিফিকেশন প্রয়োজন
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-                      ফেক রিভিউ ও স্প্যাম রোধে শুধুমাত্র গুগল অ্যাকাউন্টে সাইন ইন করে রিভিউ জমা দেওয়া যাবে। আপনার ইমেইল সম্পূর্ণ গোপন থাকবে।
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={isSigningInGoogle}
-                    onClick={handleGoogleSignIn}
-                    className="w-full py-3 px-4 bg-white hover:bg-slate-50 border border-slate-300 rounded-xl text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center gap-3 shadow-sm transition-all cursor-pointer"
-                  >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                    </svg>
-                    <span>{isSigningInGoogle ? 'Google-এ কানেক্ট হচ্ছে...' : 'Google দিয়ে সাইন ইন করুন (Sign in with Google)'}</span>
-                  </button>
-                </div>
-              ) : (
-                /* Verified Google User Banner */
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-full bg-emerald-600 text-white font-bold flex items-center justify-center shrink-0 overflow-hidden">
-                      {googleUser.avatarUrl ? (
-                        <img src={googleUser.avatarUrl} alt={googleUser.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span>{googleUser.name.charAt(0).toUpperCase()}</span>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-800 truncate block">
-                          {googleUser.name}
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-emerald-600 text-white shrink-0">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Google Verified</span>
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-slate-500 truncate block">
-                        {googleUser.email} (গোপন রাখা হবে)
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleSignOutGoogle}
-                    title="Sign out of Google"
-                    className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-white transition-colors shrink-0"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-
-              {/* STEP 2: Review Form Fields (Active once Google verified or prefilled) */}
-              <form onSubmit={handleSubmitReview} className="space-y-4">
-                
-                {/* Customer Name */}
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {/* Website Review Info Strip */}
+              <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs text-[#475569] leading-relaxed">
+                <Globe className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" aria-hidden="true" />
                 <div>
-                  <label className="block text-xs font-bold text-[#123047] mb-1">
-                    আপনার নাম (Customer Name) *
+                  <span className="font-bold text-[#123047]">
+                    {lang === 'bn' ? 'ওয়েবসাইটের রিভিউ (টেক্সট-অনলি): ' : 'Website Review (Text-Only): '}
+                  </span>
+                  {lang === 'bn'
+                    ? 'কোনো ইমেইল, ফোন নম্বর বা ছবির প্রয়োজন নেই। ১ থেকে ৫ স্টারের যেকোনো বৈধ রিভিউ সংরক্ষণের পরপরই প্রকাশিত হবে।'
+                    : 'No email, phone number, or photo needed. Valid reviews across all 1–5 star ratings publish immediately once saved.'}
+                </div>
+              </div>
+
+              {/* Hidden Honeypot Field (traps basic automated bots; ignored by human visitors) */}
+              <div
+                className="sr-only"
+                aria-hidden="true"
+                style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }}
+              >
+                <label htmlFor="review-company-website">Website</label>
+                <input
+                  id="review-company-website"
+                  name="company_website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
+              {/* Error & Retry Alert (preserves draft text) */}
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5 leading-relaxed"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-1 flex-1">
+                    <p>{errorMsg}</p>
+                    {canRetry && (
+                      <p className="font-semibold text-rose-700 inline-flex items-center gap-1">
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        <span>
+                          {lang === 'bn'
+                            ? 'আপনার লেখা মুছে যায়নি — নিচের বাটনে ক্লিক করে আবার চেষ্টা করুন।'
+                            : 'Your draft is intact — click submit below to retry.'}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Display Name + Optional Area */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label
+                    htmlFor="review-customer-name"
+                    className="block text-xs font-bold text-[#123047] mb-1.5"
+                  >
+                    {lang === 'bn' ? 'আপনার নাম' : 'Display Name'}{' '}
+                    <span className="text-rose-600">*</span>
                   </label>
                   <input
+                    id="review-customer-name"
                     type="text"
                     required
+                    minLength={2}
+                    maxLength={120}
+                    autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="আপনার পুরো নাম লিখুন"
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-1 focus:ring-[#0D9488] focus:outline-none"
+                    placeholder={
+                      lang === 'bn' ? 'যেমন: মো. তানভীর আহমেদ' : 'e.g., Tanvir Ahmed'
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#123047] placeholder-[#94A3B8] focus:outline-none focus:border-[#0D9488] focus:bg-white transition-colors"
                   />
                 </div>
 
-                {/* Service Type */}
                 <div>
-                  <label className="block text-xs font-bold text-[#123047] mb-1">
-                    যে সার্ভিসটি গ্রহণ করেছেন (Service Type) *
-                  </label>
-                  <select
-                    value={serviceType}
-                    onChange={(e) => setServiceType(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-1 focus:ring-[#0D9488] focus:outline-none bg-white"
+                  <label
+                    htmlFor="review-area"
+                    className="block text-xs font-bold text-[#123047] mb-1.5"
                   >
-                    {AVAILABLE_REVIEW_SERVICES.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Interactive Star Rating (1 to 5) */}
-                <div>
-                  <label className="block text-xs font-bold text-[#123047] mb-1">
-                    সার্ভিস রেটিং (Star Rating: ১ থেকে ৫) *
+                    {lang === 'bn' ? 'এলাকা (ঐচ্ছিক)' : 'Area (Optional)'}
                   </label>
-                  <div className="flex items-center gap-1.5 py-1">
-                    {[1, 2, 3, 4, 5].map((star) => {
-                      const isFilled = (hoverRating || rating) >= star;
-                      return (
-                        <button
-                          key={star}
-                          type="button"
-                          onMouseEnter={() => setHoverRating(star)}
-                          onMouseLeave={() => setHoverRating(0)}
-                          onClick={() => setRating(star)}
-                          className="p-1 hover:scale-110 transition-transform focus:outline-none cursor-pointer"
-                        >
-                          <Star 
-                            className={`w-7 h-7 sm:w-8 sm:h-8 transition-colors ${
-                              isFilled 
-                                ? 'fill-[#F59E0B] text-[#F59E0B]' 
-                                : 'text-slate-300 stroke-slate-300'
-                            }`} 
-                          />
-                        </button>
-                      );
-                    })}
-                    <span className="ml-2 text-xs font-bold text-slate-700">
-                      {starLabels[hoverRating || rating]?.bn}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Review Description */}
-                <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <label className="block text-xs font-bold text-[#123047]">
-                      ক্লিনিং সার্ভিসের বাস্তব অভিজ্ঞতা ও রিভিউ (Review Description) *
-                    </label>
-                    <span className="text-[11px] text-slate-400">
-                      {description.length}/1000 অক্ষর
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    required
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    maxLength={1000}
-                    placeholder="ক্লিনিং টিমের কাজের মান, পানির পরিচ্ছন্নতা ও আপনার অভিজ্ঞতা সম্পর্কে বিস্তারিত লিখুন..."
-                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:border-[#0D9488] focus:ring-1 focus:ring-[#0D9488] focus:outline-none leading-relaxed"
-                  />
-                </div>
-
-                {/* Customer Photo Upload (Optional) */}
-                <div>
-                  <label className="block text-xs font-bold text-[#123047] mb-1">
-                    ট্যাংক বা কাজের ছবি (Customer Photo - ঐচ্ছিক)
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={handlePhotoUpload}
+                  <div className="relative">
+                    <MapPin
+                      className="w-4 h-4 text-[#94A3B8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
                     />
+                    <input
+                      id="review-area"
+                      type="text"
+                      maxLength={80}
+                      value={area}
+                      onChange={(e) => setArea(e.target.value)}
+                      placeholder={
+                        lang === 'bn' ? 'যেমন: উত্তরা, মিরপুর, গাজীপুর' : 'e.g., Uttara, Mirpur, Gazipur'
+                      }
+                      className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#123047] placeholder-[#94A3B8] focus:outline-none focus:border-[#0D9488] focus:bg-white transition-colors"
+                    />
+                  </div>
+                </div>
+              </div>
 
-                    {photoUrl ? (
-                      <div className="relative w-20 h-16 rounded-xl overflow-hidden border border-slate-300 shadow-sm shrink-0">
-                        <img src={photoUrl} alt="Uploaded" className="w-full h-full object-cover" />
-                        <button
-                          type="button"
-                          onClick={() => setPhotoUrl('')}
-                          className="absolute top-1 right-1 p-1 rounded-full bg-slate-900/80 text-white hover:bg-rose-600 transition-colors"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ) : (
+              {/* Service Type */}
+              <div>
+                <label
+                  htmlFor="review-service-type"
+                  className="block text-xs font-bold text-[#123047] mb-1.5"
+                >
+                  {lang === 'bn' ? 'সার্ভিসের ধরন' : 'Service Type'}{' '}
+                  <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  id="review-service-type"
+                  required
+                  value={serviceType}
+                  onChange={(e) => setServiceType(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#123047] focus:outline-none focus:border-[#0D9488] focus:bg-white transition-colors"
+                >
+                  {AVAILABLE_REVIEW_SERVICE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {lang === 'bn' ? opt.labelBn : opt.labelEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 1–5 Star Rating */}
+              <div>
+                <span className="block text-xs font-bold text-[#123047] mb-1.5">
+                  {lang === 'bn' ? 'রেটিং (১–৫ স্টার)' : 'Star Rating (1–5 Stars)'}{' '}
+                  <span className="text-rose-600">*</span>
+                </span>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
+                  <div
+                    className="flex items-center gap-1.5"
+                    role="radiogroup"
+                    aria-label={lang === 'bn' ? 'স্টার রেটিং নির্বাচন করুন' : 'Select star rating'}
+                  >
+                    {[1, 2, 3, 4, 5].map((star) => (
                       <button
+                        key={star}
                         type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isUploadingPhoto}
-                        className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+                        role="radio"
+                        aria-checked={rating === star}
+                        aria-label={`${star} ${lang === 'bn' ? 'স্টার' : star === 1 ? 'star' : 'stars'}`}
+                        onClick={() => setRating(star)}
+                        onMouseEnter={() => setHoverRating(star)}
+                        onMouseLeave={() => setHoverRating(0)}
+                        className="p-1 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] rounded cursor-pointer"
                       >
-                        <Camera className="w-4 h-4 text-[#0D9488]" />
-                        <span>{isUploadingPhoto ? 'ছবি প্রসেস হচ্ছে...' : 'ছবি যুক্ত করুন'}</span>
+                        <Star
+                          className={`w-7 h-7 transition-colors ${
+                            activeStar >= star
+                              ? 'fill-[#F59E0B] text-[#F59E0B]'
+                              : 'text-slate-300'
+                          }`}
+                        />
                       </button>
-                    )}
+                    ))}
+                  </div>
+                  <span className="text-xs font-bold text-[#123047]">
+                    {lang === 'bn' ? ratingLabelsBn[activeStar] : ratingLabelsEn[activeStar]}
+                  </span>
+                </div>
+              </div>
 
-                    <span className="text-[11px] text-slate-400">
-                      পরিষ্কার করার ছবি যুক্ত করলে রিভিউ আরও বিশ্বাসযোগ্য হয়।
+              {/* Written Feedback */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="review-description"
+                    className="block text-xs font-bold text-[#123047]"
+                  >
+                    {lang === 'bn' ? 'আপনার মতামত' : 'Written Feedback'}{' '}
+                    <span className="text-rose-600">*</span>
+                  </label>
+                  <span className="text-[11px] text-[#64748B] tabular-nums">
+                    {description.trim().length} / 1000
+                  </span>
+                </div>
+                <textarea
+                  id="review-description"
+                  required
+                  rows={4}
+                  minLength={10}
+                  maxLength={1000}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder={
+                    lang === 'bn'
+                      ? 'কাজের মান, টিমের ব্যবহার, সময়ানুবর্তিতা বা সার্ভিস নিয়ে আপনার প্রকৃত অভিজ্ঞতা লিখুন...'
+                      : 'Share your experience with our cleaning quality, team behavior, punctuality, or overall service...'
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#CBD5E1] text-sm text-[#123047] placeholder-[#94A3B8] focus:outline-none focus:border-[#0D9488] focus:bg-white transition-colors resize-none leading-relaxed"
+                />
+              </div>
+
+              {/* Submit Button */}
+              <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleClose}
+                  disabled={isSubmitting}
+                  className="px-5 py-3 rounded-xl bg-[#F8FAFC] hover:bg-slate-100 text-[#475569] border border-[#CBD5E1] text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {lang === 'bn' ? 'বাতিল করুন' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-6 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0f766e] disabled:opacity-60 text-white text-sm font-bold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                      <span>
+                        {lang === 'bn' ? 'সংরক্ষণ হচ্ছে...' : 'Publishing Review...'}
+                      </span>
+                    </>
+                  ) : (
+                    <span>
+                      {canRetry
+                        ? lang === 'bn'
+                          ? 'পুনরায় জমা দিন'
+                          : 'Retry Submission'
+                        : lang === 'bn'
+                        ? 'রিভিউ প্রকাশ করুন'
+                        : 'Publish Review'}
                     </span>
-                  </div>
-                </div>
-
-                {/* Privacy Notice */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-500 space-y-1">
-                  <div className="flex items-center gap-1 font-semibold text-slate-700">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>গোপনীয়তা সুরক্ষা গ্যারান্টি:</span>
-                  </div>
-                  <p>আপনার Google Email শুধুমাত্র অ্যাকাউন্ট ও রিভিউ মালিকানা নিশ্চিতের জন্য ব্যবহৃত হয়। এটি কখনোই ওয়েবসাইটে প্রকাশ্যে দেখানো হবে না।</p>
-                </div>
-
-                {/* Action Buttons */}
-                <div className="pt-2 flex items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
-                  >
-                    বাতিল (Cancel)
-                  </button>
-
-                  <button
-                    type="submit"
-                    disabled={submitting || !googleUser || Boolean(duplicateWarning)}
-                    className="px-6 py-2.5 bg-gradient-to-r from-[#0D9488] to-[#14B8A6] hover:from-[#0f766e] hover:to-[#0D9488] disabled:opacity-50 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center gap-2 shadow-md shadow-[#0D9488]/20 transition-all cursor-pointer"
-                  >
-                    <Star className="w-4 h-4 fill-white text-white" />
-                    <span>{submitting ? 'রিভিউ জমা হচ্ছে...' : 'রিভিউ সাবমিট করুন'}</span>
-                  </button>
-                </div>
-
-              </form>
-            </>
+                  )}
+                </button>
+              </div>
+            </form>
           )}
-
         </div>
       </div>
     </div>
   );
 };
+
+export default CustomerReviewModal;

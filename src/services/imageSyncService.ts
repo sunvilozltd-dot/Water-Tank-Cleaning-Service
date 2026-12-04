@@ -1,6 +1,5 @@
 import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
 import { safeGetItem, safeSetItem } from '../utils/safeLocalStorage';
-import { compressImageFile } from '../utils/imageCompressor';
 
 export interface WebsiteImageRegistry {
   updatedAt: string;
@@ -61,7 +60,7 @@ export const AUTHENTIC_DEFAULT_IMAGES = {
   waterPipeline: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg',
   logo: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/branding/sunviloz-logo-official.png',
   aboutStory: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
-  heroPoster: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg'
+  heroPoster: ''
 };
 
 export const DEFAULT_IMAGE_REGISTRY: WebsiteImageRegistry = {
@@ -77,21 +76,14 @@ export const DEFAULT_IMAGE_REGISTRY: WebsiteImageRegistry = {
   },
   siteImages: {
     logo: AUTHENTIC_DEFAULT_IMAGES.logo,
-    heroPoster: AUTHENTIC_DEFAULT_IMAGES.heroPoster,
+    heroPoster: '',
     heroBg: AUTHENTIC_DEFAULT_IMAGES.overheadTank,
     aboutStoryImage: AUTHENTIC_DEFAULT_IMAGES.aboutStory,
     popularTankImage: AUTHENTIC_DEFAULT_IMAGES.overheadTank,
     popularUndergroundImage: AUTHENTIC_DEFAULT_IMAGES.undergroundTank,
     popularPipelineImage: AUTHENTIC_DEFAULT_IMAGES.waterPipeline
   },
-  heroVideos: {
-    video1Url: 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ',
-    video2Url: 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j',
-    video3Url: 'https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF',
-    poster1Url: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
-    poster2Url: 'https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg',
-    poster3Url: 'https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg'
-  },
+  heroVideos: {},
   projectImages: {}
 };
 
@@ -102,14 +94,7 @@ export const EMPTY_IMAGE_REGISTRY: WebsiteImageRegistry = {
   siteImages: {
     logo: AUTHENTIC_DEFAULT_IMAGES.logo
   },
-  heroVideos: {
-    video1Url: 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ',
-    video2Url: 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j',
-    video3Url: 'https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF',
-    poster1Url: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
-    poster2Url: 'https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg',
-    poster3Url: 'https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg'
-  },
+  heroVideos: {},
   projectImages: {}
 };
 
@@ -180,15 +165,34 @@ export function getStoredImageRegistry(): WebsiteImageRegistry {
   return EMPTY_IMAGE_REGISTRY;
 }
 
-/**
- * Fetch authoritative Central Image Registry from Supabase Storage & Database
- * Accessible by any browser, incognito session, or mobile device with zero auth barrier
- */
-export async function fetchCentralImageRegistry(): Promise<WebsiteImageRegistry> {
-  let registry = getStoredImageRegistry();
+const REGISTRY_CACHE_TTL_MS = 30 * 1000;
+let activeRegistryFetchPromise: Promise<WebsiteImageRegistry> | null = null;
+let lastRegistryFetchAt = 0;
+let lastFetchedRegistry: WebsiteImageRegistry | null = null;
 
-  if (isSupabaseConfigured()) {
-    try {
+/**
+ * Fetch authoritative Central Image Registry from Supabase Storage & Database.
+ * Deduplicates simultaneous startup callers (e.g., SiteConfigStore + ServicesStore)
+ * and reuses a short 30-second freshness window unless `{ force: true }` is passed.
+ */
+export async function fetchCentralImageRegistry(
+  options?: { force?: boolean }
+): Promise<WebsiteImageRegistry> {
+  const force = Boolean(options?.force);
+
+  if (!force && lastFetchedRegistry && Date.now() - lastRegistryFetchAt < REGISTRY_CACHE_TTL_MS) {
+    return lastFetchedRegistry;
+  }
+
+  if (!force && activeRegistryFetchPromise) {
+    return activeRegistryFetchPromise;
+  }
+
+  const runFetch = async (): Promise<WebsiteImageRegistry> => {
+    let registry = getStoredImageRegistry();
+
+    if (isSupabaseConfigured()) {
+      try {
       // 1. List files in site-media/config to find the latest versioned registry
       const { data: fileList } = await supabase.storage
         .from(BUCKET_NAME)
@@ -275,12 +279,23 @@ export async function fetchCentralImageRegistry(): Promise<WebsiteImageRegistry>
           }
         }
       }
-    } catch (err) {
-      console.warn('[ImageSyncService] Remote registry fetch note:', err);
+      } catch (err) {
+        console.warn('[ImageSyncService] Remote registry fetch note:', err);
+      }
     }
-  }
 
-  return registry;
+    lastFetchedRegistry = registry;
+    lastRegistryFetchAt = Date.now();
+    return registry;
+  };
+
+  const promise = runFetch().finally(() => {
+    if (activeRegistryFetchPromise === promise) {
+      activeRegistryFetchPromise = null;
+    }
+  });
+  activeRegistryFetchPromise = promise;
+  return promise;
 }
 
 /**
@@ -311,6 +326,7 @@ export async function uploadImageToSupabase(
       // Compress client-side if it's a raster photo to optimize upload speed and CDN delivery
       if (fileOrBlob.type.startsWith('image/') && !fileOrBlob.type.includes('svg')) {
         try {
+          const { compressImageFile } = await import('../utils/imageCompressor');
           const compressedDataUrl = await compressImageFile(fileOrBlob, {
             maxWidth: 1200,
             maxHeight: 900,
@@ -380,7 +396,7 @@ export async function persistImageChange(
     // 1. Fetch fresh remote authoritative state to prevent stale local cache writes and detect conflicts
     let current: WebsiteImageRegistry;
     try {
-      current = await fetchCentralImageRegistry();
+      current = await fetchCentralImageRegistry({ force: true });
     } catch {
       current = getStoredImageRegistry();
     }
@@ -571,6 +587,8 @@ export async function persistImageChange(
     }
 
     // Step 4: All verification checks passed! Update local cache and broadcast
+    lastFetchedRegistry = updated;
+    lastRegistryFetchAt = Date.now();
     if (typeof window !== 'undefined') {
       safeSetItem(CENTRAL_IMAGES_STORAGE_KEY, JSON.stringify(updated));
       window.dispatchEvent(new CustomEvent(CENTRAL_IMAGES_EVENT, { detail: updated }));
@@ -752,6 +770,8 @@ export async function persistHeroVideosToCentralRegistry(videos: {
     }
   };
 
+  lastFetchedRegistry = updated;
+  lastRegistryFetchAt = Date.now();
   if (typeof window !== 'undefined') {
     safeSetItem(CENTRAL_IMAGES_STORAGE_KEY, JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent(CENTRAL_IMAGES_EVENT, { detail: updated }));

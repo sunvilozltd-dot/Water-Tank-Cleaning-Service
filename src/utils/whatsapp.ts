@@ -5,6 +5,30 @@ export const WHATSAPP_INT_NUMBER = '8801609999612';
 export const WHATSAPP_DISPLAY_NUMBER = '01609-999612';
 export const WHATSAPP_BASE_URL = `https://wa.me/${WHATSAPP_INT_NUMBER}`;
 
+/**
+ * Normalizes a local (01XXXXXXXXX) or international (+8801XXXXXXXXX / 8801XXXXXXXXX)
+ * WhatsApp number into digits suitable for https://wa.me/<digits>.
+ */
+export function normalizeWhatsAppDigits(rawNumber?: string | null): string {
+  const digits = String(rawNumber || '').replace(/[^0-9]/g, '');
+  if (!digits) return WHATSAPP_INT_NUMBER;
+  if (digits.startsWith('880') && digits.length >= 13) return digits;
+  if (digits.startsWith('01') && digits.length === 11) return `88${digits}`;
+  if (digits.startsWith('1') && digits.length === 10) return `880${digits}`;
+  return digits.length >= 10 ? digits : WHATSAPP_INT_NUMBER;
+}
+
+/**
+ * Builds a valid https://wa.me/<digits>?text=... URL from any configured company number.
+ */
+export function buildWhatsAppDirectUrl(rawNumber?: string | null, message?: string): string {
+  const digits = normalizeWhatsAppDigits(rawNumber);
+  const trimmed = (message || '').trim();
+  return trimmed
+    ? `https://wa.me/${digits}?text=${encodeURIComponent(trimmed)}`
+    : `https://wa.me/${digits}`;
+}
+
 export interface WhatsAppMessageOptions {
   serviceType?: string;
   source?: string;

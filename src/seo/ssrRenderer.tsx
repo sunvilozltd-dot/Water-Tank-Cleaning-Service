@@ -28,6 +28,7 @@ import { PrivacyPolicyPage } from '../pages/PrivacyPolicyPage';
 import { FaqPage } from '../pages/FaqPage';
 import { ServiceDetailPage } from '../pages/ServiceDetailPage';
 import { GetQuotePage } from '../pages/GetQuotePage';
+import { ReviewsPage } from '../pages/ReviewsPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
 // Synchronous below-the-fold homepage sections for complete homepage SSR
@@ -61,6 +62,7 @@ export const SSR_PAGE_COMPONENTS: SsrPageComponents = {
   FaqPage,
   ServiceDetailPage,
   GetQuotePage,
+  ReviewsPage,
   NotFoundPage
 };
 
@@ -89,6 +91,7 @@ const SNAPSHOT_KEYS = [
   '__INITIAL_ZONES__',
   '__INITIAL_AREAS__',
   '__INITIAL_CASE_STUDIES__',
+  '__INITIAL_PUBLIC_REVIEWS__',
   '__INITIAL_SITE_CONFIG__'
 ] as const;
 
@@ -204,6 +207,12 @@ export function renderSsrAppRootHtml(routePath: string, dataset: LiveSeoDataset)
         ? (dataset.caseStudies || []).filter(
             c => c.status === 'published' && c.customerConsentGranted === true
           )
+        : undefined
+    );
+    assignSnapshot(
+      '__INITIAL_PUBLIC_REVIEWS__',
+      dataset.publicReviews && dataset.publicReviews.length > 0
+        ? dataset.publicReviews
         : undefined
     );
     assignSnapshot('__INITIAL_SITE_CONFIG__', buildPublicSiteConfigSnapshot(dataset));

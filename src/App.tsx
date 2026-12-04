@@ -1,11 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { LanguageProvider } from './context/LanguageContext';
 import { SiteConfigProvider } from './context/SiteConfigContext';
 import { HeaderNavProvider } from './context/HeaderNavContext';
 import { HomepageCmsProvider } from './context/HomepageCmsContext';
-import { ProjectVideosProvider } from './context/ProjectVideosContext';
 import { TrackingProvider } from './context/TrackingContext';
-import { AdminAuthProvider, useAdminAuth } from './context/AdminAuthContext';
 
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -15,7 +13,6 @@ import { PrivacyConsentBanner } from './components/PrivacyConsentBanner';
 import { AmbientWaterBackground } from './components/AmbientWaterBackground';
 import { initUtmTracking } from './utils/utmTracking';
 import { initAnalytics, trackPageView } from './utils/tracking';
-import { fetchCentralImageRegistry } from './services/imageSyncService';
 
 // Critical Homepage eagerly loaded for instant FCP / LCP
 import { HomePage } from './pages/HomePage';
@@ -37,11 +34,13 @@ const PrivacyPolicyPage = React.lazy(() => import('./pages/PrivacyPolicyPage').t
 const FaqPage = React.lazy(() => import('./pages/FaqPage').then(m => ({ default: m.FaqPage })));
 const ServiceDetailPage = React.lazy(() => import('./pages/ServiceDetailPage').then(m => ({ default: m.ServiceDetailPage })));
 const GetQuotePage = React.lazy(() => import('./pages/GetQuotePage').then(m => ({ default: m.GetQuotePage })));
+const ReviewsPage = React.lazy(() => import('./pages/ReviewsPage').then(m => ({ default: m.ReviewsPage })));
 const NotFoundPage = React.lazy(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 
-// Code-split Admin pages (Prevents downloading heavy admin tabs/tables on public site)
-const AdminLoginPage = React.lazy(() => import('./pages/AdminLoginPage').then(m => ({ default: m.AdminLoginPage })));
-const AdminDashboardPage = React.lazy(() => import('./pages/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
+// Code-split Admin shell (keeps AdminAuthProvider, session checks, and Admin dashboard off all public routes)
+const AdminRouteShell = React.lazy(() =>
+  import('./components/AdminRouteShell').then(m => ({ default: m.AdminRouteShell }))
+);
 
 // Code-split heavy modals
 const QuoteModal = React.lazy(() => import('./components/QuoteModal').then(m => ({ default: m.QuoteModal })));
@@ -73,12 +72,22 @@ export interface SsrPageComponents {
   FaqPage?: React.ComponentType<any>;
   ServiceDetailPage?: React.ComponentType<any>;
   GetQuotePage?: React.ComponentType<any>;
+  ReviewsPage?: React.ComponentType<any>;
   NotFoundPage?: React.ComponentType<any>;
 }
 
 export interface AppProps {
   initialPath?: string;
   ssrComponents?: SsrPageComponents;
+}
+
+export function isAdminRoutePath(raw: string): boolean {
+  return (
+    raw === '/login' ||
+    raw === '/admin' ||
+    raw === '/admin/' ||
+    raw.startsWith('/admin/')
+  );
 }
 
 function normalizeRoutePath(raw: string): string {
@@ -89,7 +98,6 @@ function normalizeRoutePath(raw: string): string {
 }
 
 function AppContent({ initialPath, ssrComponents }: AppProps) {
-  const { isAuthenticated } = useAdminAuth();
   const [currentPath, setCurrentPath] = useState<string>(() => {
     if (initialPath) return normalizeRoutePath(initialPath);
     if (typeof window !== 'undefined') {
@@ -98,8 +106,12 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
     return '/';
   });
 
-  // Modal states
+  // Track in-app SPA navigations so initial page load (already handled by Vercel/SSR 301s) skips redundant redirect queries
+  const hasNavigatedInAppRef = useRef(false);
+
+  // Modal & drawer states
   const [isQuoteModalOpen, setIsQuoteModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [selectedServiceName, setSelectedServiceName] = useState<string | undefined>(undefined);
   const [selectedBlogPost, setSelectedBlogPost] = useState<BlogPost | null>(null);
 
@@ -113,12 +125,12 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
     setSelectedServiceName(undefined);
   };
 
-  // Sync with browser history and hash/pathname changes
+  // Sync with browser history and pathname changes
   useEffect(() => {
     initUtmTracking();
     initAnalytics();
-    fetchCentralImageRegistry(); // Hydrate authoritative image assets from Supabase
     const handlePopState = () => {
+      hasNavigatedInAppRef.current = true;
       setCurrentPath(normalizeRoutePath(window.location.pathname || '/'));
     };
 
@@ -136,67 +148,79 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
     trackPageView(currentPath);
   }, [currentPath]);
 
-  // Canonical redirection for service landing pages, legacy areas, and legal routes
+  const isAdminEntryRoute = isAdminRoutePath(currentPath);
+
+  // Canonical client-side redirects for legacy paths + lightweight cached custom redirects on non-root SPA navigations
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      if (currentPath === '/water-tank-cleaning-service') {
-        window.history.replaceState(null, '', '/services/water-tank-cleaning');
-        setCurrentPath('/services/water-tank-cleaning');
-      } else if (currentPath === '/pipeline-cleaning-service') {
-        window.history.replaceState(null, '', '/services/pipeline-cleaning');
-        setCurrentPath('/services/pipeline-cleaning');
-      } else if (currentPath === '/services/pipe-line-cleaning') {
-        window.history.replaceState(null, '', '/services/pipeline-cleaning');
-        setCurrentPath('/services/pipeline-cleaning');
-      } else if (currentPath === '/services/underground-tank-cleaning') {
-        window.history.replaceState(null, '', '/services/underground-water-tank-cleaning');
-        setCurrentPath('/services/underground-water-tank-cleaning');
-      } else if (currentPath === '/services/overhead-water-tank-cleaning') {
-        window.history.replaceState(null, '', '/services/overhead-tank-cleaning');
-        setCurrentPath('/services/overhead-tank-cleaning');
-      } else if (currentPath === '/areas' || currentPath === '/areas/') {
-        window.history.replaceState(null, '', '/service-areas');
-        setCurrentPath('/service-areas');
-      } else if (currentPath.startsWith('/areas/')) {
-        const areaSlug = currentPath.replace('/areas/', '').replace(/^water-tank-cleaning-/, '');
-        window.history.replaceState(null, '', `/service-areas/${areaSlug}`);
-        setCurrentPath(`/service-areas/${areaSlug}`);
-      } else if (currentPath === '/projects' || currentPath === '/projects/') {
-        window.history.replaceState(null, '', '/portfolio');
-        setCurrentPath('/portfolio');
-      } else if (currentPath === '/terms-and-conditions') {
-        window.history.replaceState(null, '', '/terms');
-        setCurrentPath('/terms');
-      } else if (currentPath.startsWith('/tips/')) {
-        const tipSlug = currentPath.replace('/tips/', '');
-        window.history.replaceState(null, '', `/blog/${tipSlug}`);
-        setCurrentPath(`/blog/${tipSlug}`);
-      } else if (currentPath === '/services-faq' || currentPath === '/services-faq/') {
-        window.history.replaceState(null, '', '/faq');
-        setCurrentPath('/faq');
-      } else if (currentPath === '/pricing' || currentPath === '/pricing/') {
-        window.history.replaceState(null, '', '/get-quote');
-        setCurrentPath('/get-quote');
-      } else if (!currentPath.startsWith('/admin')) {
-        const cleanCurrent = currentPath === '/' ? '/' : currentPath.replace(/\/+$/, '');
-        import('./services/zoneContentService')
-          .then(({ fetchUrlRedirects }) => fetchUrlRedirects())
-          .then(redirects => {
-            const match = redirects.find(r => r.isActive && r.fromPath === cleanCurrent);
-            const targetPath = match?.toPath
-              ? (match.toPath === '/' ? '/' : match.toPath.replace(/\/+$/, ''))
-              : '';
-            if (targetPath && targetPath !== cleanCurrent) {
-              window.history.replaceState(null, '', targetPath);
-              setCurrentPath(targetPath);
-            }
-          })
-          .catch(() => {});
-      }
+    if (typeof window === 'undefined' || isAdminEntryRoute) return;
+
+    if (currentPath === '/water-tank-cleaning-service') {
+      window.history.replaceState(null, '', '/services/water-tank-cleaning');
+      setCurrentPath('/services/water-tank-cleaning');
+    } else if (
+      currentPath === '/pipeline-cleaning-service' ||
+      currentPath === '/services/water-pipeline-cleaning' ||
+      currentPath === '/services/pipe-line-cleaning' ||
+      currentPath === '/services/water-pipeline-cleaning-both-water-tank'
+    ) {
+      window.history.replaceState(null, '', '/services/pipeline-cleaning');
+      setCurrentPath('/services/pipeline-cleaning');
+    } else if (
+      currentPath === '/services/both-water-tank-cleaning' ||
+      currentPath === '/services/both-water-tank-cleaning-with-pipeline'
+    ) {
+      window.history.replaceState(null, '', '/services/water-tank-cleaning');
+      setCurrentPath('/services/water-tank-cleaning');
+    } else if (currentPath === '/services/underground-tank-cleaning') {
+      window.history.replaceState(null, '', '/services/underground-water-tank-cleaning');
+      setCurrentPath('/services/underground-water-tank-cleaning');
+    } else if (currentPath === '/services/overhead-water-tank-cleaning') {
+      window.history.replaceState(null, '', '/services/overhead-tank-cleaning');
+      setCurrentPath('/services/overhead-tank-cleaning');
+    } else if (currentPath === '/areas' || currentPath === '/areas/') {
+      window.history.replaceState(null, '', '/service-areas');
+      setCurrentPath('/service-areas');
+    } else if (currentPath.startsWith('/areas/')) {
+      const areaSlug = currentPath.replace('/areas/', '').replace(/^water-tank-cleaning-/, '');
+      window.history.replaceState(null, '', `/service-areas/${areaSlug}`);
+      setCurrentPath(`/service-areas/${areaSlug}`);
+    } else if (currentPath === '/projects' || currentPath === '/projects/') {
+      window.history.replaceState(null, '', '/portfolio');
+      setCurrentPath('/portfolio');
+    } else if (currentPath === '/terms-and-conditions') {
+      window.history.replaceState(null, '', '/terms');
+      setCurrentPath('/terms');
+    } else if (currentPath.startsWith('/tips/')) {
+      const tipSlug = currentPath.replace('/tips/', '');
+      window.history.replaceState(null, '', `/blog/${tipSlug}`);
+      setCurrentPath(`/blog/${tipSlug}`);
+    } else if (currentPath === '/services-faq' || currentPath === '/services-faq/') {
+      window.history.replaceState(null, '', '/faq');
+      setCurrentPath('/faq');
+    } else if (currentPath === '/pricing' || currentPath === '/pricing/') {
+      window.history.replaceState(null, '', '/get-quote');
+      setCurrentPath('/get-quote');
+    } else if (currentPath !== '/' && hasNavigatedInAppRef.current) {
+      // Only run lightweight cached custom-redirect lookup on non-root in-app SPA navigations.
+      // Direct URL loads are already handled authoritatively with HTTP 301 via vercel.json & /api/render.
+      let cancelled = false;
+      import('./services/urlRedirectService')
+        .then(({ resolveClientUrlRedirect }) => resolveClientUrlRedirect(currentPath))
+        .then((targetPath) => {
+          if (!cancelled && targetPath && targetPath !== currentPath) {
+            window.history.replaceState(null, '', targetPath);
+            setCurrentPath(targetPath);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+      };
     }
-  }, [currentPath]);
+  }, [currentPath, isAdminEntryRoute]);
 
   const navigate = (path: string) => {
+    hasNavigatedInAppRef.current = true;
     const normalizedTarget = path.includes('#') ? path : normalizeRoutePath(path);
     if (typeof window !== 'undefined') {
       window.history.pushState({}, '', normalizedTarget);
@@ -238,17 +262,17 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
     return () => document.removeEventListener('click', handleGlobalClick);
   }, [currentPath]);
 
-  // Handle Admin Routes
-  if (currentPath.startsWith('/admin')) {
-    if (currentPath === '/admin/login' || !isAuthenticated) {
-      return (
-        <AdminLoginPage
-          onLoginSuccess={() => navigate('/admin/dashboard')}
-          onNavigateHome={() => navigate('/')}
+  // Handle Admin & Login Routes (lazy AdminRouteShell isolates AdminAuthProvider off public pages)
+  if (isAdminEntryRoute) {
+    return (
+      <React.Suspense fallback={<PageLoadingFallback />}>
+        <AdminRouteShell
+          currentPath={currentPath}
+          onNavigate={navigate}
+          onSyncPath={setCurrentPath}
         />
-      );
-    }
-    return <AdminDashboardPage onNavigateHome={() => navigate('/')} />;
+      </React.Suspense>
+    );
   }
 
   // Render Public Website Page
@@ -373,6 +397,10 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
       const Page = ssrComponents?.FaqPage || FaqPage;
       return <Page />;
     }
+    if (currentPath === '/reviews') {
+      const Page = ssrComponents?.ReviewsPage || ReviewsPage;
+      return <Page onNavigate={navigate} onOpenQuoteModal={handleOpenQuoteModal} />;
+    }
 
     // Home Page (Always eagerly loaded for instant FCP and LCP)
     if (currentPath === '/' || currentPath === '') {
@@ -399,6 +427,7 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
       <Header
         onOpenQuoteModal={() => handleOpenQuoteModal()}
         onNavigate={navigate}
+        onMobileMenuChange={setIsMobileMenuOpen}
       />
 
       {/* Main Page Content */}
@@ -408,11 +437,23 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
         </React.Suspense>
       </div>
 
-      {/* Footer */}
-      <Footer onNavigate={navigate} />
+      {/* Footer (includes safe-area bottom reserve for MobileStickyBar) */}
+      <div>
+        <Footer onNavigate={navigate} />
+      </div>
 
       {/* Mobile Sticky Bar & Floating Action Buttons */}
-      <MobileStickyBar onOpenQuoteModal={() => handleOpenQuoteModal()} isHidden={isQuoteModalOpen || Boolean(selectedBlogPost)} />
+      <MobileStickyBar
+        onOpenQuoteModal={() => handleOpenQuoteModal()}
+        isHidden={
+          isQuoteModalOpen ||
+          isMobileMenuOpen ||
+          Boolean(selectedBlogPost) ||
+          currentPath === '/get-quote' ||
+          currentPath === '/contact' ||
+          isAdminEntryRoute
+        }
+      />
       <FloatingContactButtons onOpenQuoteModal={() => handleOpenQuoteModal()} />
 
       {/* GDPR / Privacy Consent Banner */}
@@ -451,13 +492,9 @@ export default function App({ initialPath, ssrComponents }: AppProps = {}) {
       <SiteConfigProvider>
         <HeaderNavProvider>
           <HomepageCmsProvider>
-            <ProjectVideosProvider>
-              <TrackingProvider>
-                <AdminAuthProvider>
-                  <AppContent initialPath={initialPath} ssrComponents={ssrComponents} />
-                </AdminAuthProvider>
-              </TrackingProvider>
-            </ProjectVideosProvider>
+            <TrackingProvider>
+              <AppContent initialPath={initialPath} ssrComponents={ssrComponents} />
+            </TrackingProvider>
           </HomepageCmsProvider>
         </HeaderNavProvider>
       </SiteConfigProvider>

@@ -102,7 +102,7 @@ export const HomepageDynamicRenderer: React.FC<HomepageDynamicRendererProps> = (
           <AllServicesFaq onNavigate={onNavigate} onVisibleFaqsChange={onVisibleFaqsChange} />
           <Trust />
           <ProjectVideoSlider />
-          <Reviews />
+          <Reviews onNavigate={onNavigate} />
           <WaterWaveDivider variant="flowing" fillColor="#FFFFFF" />
           <section id="quote" className="py-14 sm:py-20 bg-white border-b border-[#E2E8F0] relative overflow-hidden" aria-label="Smart Quote Wizard">
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
@@ -198,7 +198,7 @@ export const HomepageDynamicRenderer: React.FC<HomepageDynamicRendererProps> = (
             }
             return wrapLazy(<OurWorkVideos key={section.id} />);
           case 'reviews':
-            return wrapLazy(<Reviews key={section.id} />);
+            return wrapLazy(<Reviews key={section.id} onNavigate={onNavigate} />);
           case 'areas':
             return wrapLazy(<ServiceArea key={section.id} onNavigate={onNavigate} />);
           case 'blog':

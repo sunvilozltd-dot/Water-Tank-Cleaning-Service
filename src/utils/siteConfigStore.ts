@@ -57,10 +57,11 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
   ctaCallTextBn: 'কল করুন 09649-112288',
   bgImageUrl: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
   // Hero Tri-Video Settings (Responsive Side-by-Side on Desktop, Stacked on Mobile)
+  // Configured via Admin Panel and persisted authoritatively in homepage_sections (sec-hero)
   videoEnabled: true,
-  videoUrl: 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ',
-  video2Url: 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j',
-  video3Url: 'https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF',
+  videoUrl: '',
+  video2Url: '',
+  video3Url: '',
   video1TitleEn: 'Rooftop Tank Cleaning (150-Bar Rotary Jet)',
   video1TitleBn: '১. ছাদের ট্যাংক ক্লিনিং (১৫০ বার রোটারি জেট)',
   video2TitleEn: 'Underground Reserve Tank & Sludge Extraction',
@@ -73,12 +74,12 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
   video2SubtitleBn: 'সাবমারসিবল পাম্পে মাটির নিচের গভীর কাদা ও ভারী স্লাজ উত্তোলন',
   video3SubtitleEn: 'Hydrodynamic pipe descaling flushing iron, rust & biofilms without wall damage',
   video3SubtitleBn: 'দেয়াল না ভেঙে হাইড্রো-পালস পদ্ধতিতে পাইপলাইনের ভেতরের মরিচা ও শ্যাওলা পরিষ্কার',
-  mobileVideoUrl: 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ',
-  mobileVideo2Url: 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j',
-  mobileVideo3Url: 'https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF',
-  posterImageUrl: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
-  posterImage2Url: 'https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg',
-  posterImage3Url: 'https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg',
+  mobileVideoUrl: '',
+  mobileVideo2Url: '',
+  mobileVideo3Url: '',
+  posterImageUrl: '',
+  posterImage2Url: '',
+  posterImage3Url: '',
   overlayOpacity: 0.72,
   overlayColor: 'navy',
   visualHeadingBn: 'অত্যাধুনিক মেকানাইজড ওয়াটার ট্যাংক ক্লিনিং',
@@ -122,7 +123,7 @@ export const INITIAL_FULL_SITE_CONFIG: FullSiteConfig = {
     pageSeoOverrides: {}
   },
   images: {
-    heroPoster: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
+    heroPoster: '',
     aboutStoryImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
     popularTankImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
     popularUndergroundImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png',
@@ -178,18 +179,37 @@ export const sanitizeAndMergeConfig = (parsed: Partial<FullSiteConfig>): FullSit
       : parsed.seo.canonicalBaseUrl
   };
 
-  const isLegacyYt = (url?: string) => !url || url.includes('placeholder');
+  const cleanCoverUrl = (url?: string): string => {
+    if (!url || typeof url !== 'string') return '';
+    const trimmed = url.trim();
+    if (!trimmed) return '';
+    const lower = trimmed.toLowerCase();
+    if (
+      lower.includes('/videos/tank-cleaning') ||
+      lower.includes('placeholder') ||
+      lower.includes('pexels.com') ||
+      lower.includes('unsplash.com') ||
+      lower.startsWith('blob:') ||
+      lower.startsWith('data:')
+    ) {
+      return '';
+    }
+    return trimmed;
+  };
+
   const rawHero: Partial<HeroConfig> = parsed.hero || {};
   const sanitizedHero: HeroConfig = {
     ...INITIAL_FULL_SITE_CONFIG.hero,
     ...rawHero,
-    videoUrl: isLegacyYt(rawHero.videoUrl) ? INITIAL_FULL_SITE_CONFIG.hero.videoUrl : rawHero.videoUrl,
-    video2Url: isLegacyYt(rawHero.video2Url) ? INITIAL_FULL_SITE_CONFIG.hero.video2Url : rawHero.video2Url,
-    video3Url: isLegacyYt(rawHero.video3Url) ? INITIAL_FULL_SITE_CONFIG.hero.video3Url : rawHero.video3Url,
-    mobileVideoUrl: isLegacyYt(rawHero.mobileVideoUrl) ? INITIAL_FULL_SITE_CONFIG.hero.mobileVideoUrl : rawHero.mobileVideoUrl,
-    posterImageUrl: rawHero.posterImageUrl || INITIAL_FULL_SITE_CONFIG.hero.posterImageUrl,
-    posterImage2Url: rawHero.posterImage2Url || INITIAL_FULL_SITE_CONFIG.hero.posterImage2Url,
-    posterImage3Url: rawHero.posterImage3Url || INITIAL_FULL_SITE_CONFIG.hero.posterImage3Url,
+    videoUrl: cleanCoverUrl(rawHero.videoUrl),
+    video2Url: cleanCoverUrl(rawHero.video2Url),
+    video3Url: cleanCoverUrl(rawHero.video3Url),
+    mobileVideoUrl: cleanCoverUrl(rawHero.mobileVideoUrl),
+    mobileVideo2Url: cleanCoverUrl(rawHero.mobileVideo2Url),
+    mobileVideo3Url: cleanCoverUrl(rawHero.mobileVideo3Url),
+    posterImageUrl: cleanCoverUrl(rawHero.posterImageUrl),
+    posterImage2Url: cleanCoverUrl(rawHero.posterImage2Url),
+    posterImage3Url: cleanCoverUrl(rawHero.posterImage3Url),
   };
 
   const imageReg = getStoredImageRegistry();
@@ -207,7 +227,7 @@ export const sanitizeAndMergeConfig = (parsed: Partial<FullSiteConfig>): FullSit
   };
 
   const mergedImages = {
-    heroPoster: getCleanImg(rawMerged.heroPoster, INITIAL_FULL_SITE_CONFIG.images?.heroPoster),
+    heroPoster: getCleanImg(rawMerged.heroPoster, ''),
     aboutStoryImage: getCleanImg(rawMerged.aboutStoryImage, INITIAL_FULL_SITE_CONFIG.images?.aboutStoryImage),
     popularTankImage: getCleanImg(rawMerged.popularTankImage, INITIAL_FULL_SITE_CONFIG.images?.popularTankImage),
     popularUndergroundImage: getCleanImg(rawMerged.popularUndergroundImage, INITIAL_FULL_SITE_CONFIG.images?.popularUndergroundImage),
@@ -219,10 +239,6 @@ export const sanitizeAndMergeConfig = (parsed: Partial<FullSiteConfig>): FullSit
     announcement: { ...INITIAL_FULL_SITE_CONFIG.announcement, ...(parsed.announcement || {}) },
     hero: {
       ...sanitizedHero,
-      ...(imageReg?.heroVideos?.video1Url ? { videoUrl: imageReg.heroVideos.video1Url } : {}),
-      ...(imageReg?.heroVideos?.video2Url ? { video2Url: imageReg.heroVideos.video2Url, mobileVideoUrl: imageReg.heroVideos.video2Url } : {}),
-      ...(imageReg?.heroVideos?.video3Url ? { video3Url: imageReg.heroVideos.video3Url } : {}),
-      ...(imageReg?.siteImages?.heroPoster && !isDemoOrStockUrl(imageReg.siteImages.heroPoster) ? { posterImageUrl: imageReg.siteImages.heroPoster } : {}),
       ...(imageReg?.siteImages?.heroBg && !isDemoOrStockUrl(imageReg.siteImages.heroBg) ? { bgImageUrl: imageReg.siteImages.heroBg } : {})
     },
     sections: mergedSections,
@@ -345,49 +361,8 @@ export const saveSiteConfig = async (config: FullSiteConfig): Promise<{ success:
         console.warn('Supabase site_settings save error:', setErr.message);
         return { success: false, error: `Supabase-এ সেটিংস সংরক্ষণ করা যায়নি: ${setErr.message}` };
       }
-
-      // 2. Sync to homepage_sections (sec-hero) as persistent database store
-      try {
-        const heroV1 = config.hero?.videoUrl || null;
-        const heroV2 = config.hero?.video2Url || config.hero?.mobileVideoUrl || null;
-        const heroV3 = config.hero?.video3Url || null;
-        const heroP1 = config.hero?.posterImageUrl || null;
-        const heroP2 = config.hero?.posterImage2Url || null;
-        const heroP3 = config.hero?.posterImage3Url || null;
-
-        await supabase
-          .from('homepage_sections')
-          .update({
-            video_url: heroV1,
-            mobile_video_url: heroV2,
-            poster_image_url: heroP1,
-            settings: {
-              siteImages: config.images,
-              hero: config.hero,
-              announcement: config.announcement,
-              video1Url: heroV1,
-              video2Url: heroV2,
-              video3Url: heroV3,
-              mobileVideoUrl: heroV2,
-              posterImage1Url: heroP1,
-              posterImage2Url: heroP2,
-              posterImage3Url: heroP3
-            },
-            content: {
-              video1Url: heroV1,
-              video2Url: heroV2,
-              video3Url: heroV3,
-              mobileVideoUrl: heroV2,
-              posterImage1Url: heroP1,
-              posterImage2Url: heroP2,
-              posterImage3Url: heroP3
-            },
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', 'sec-hero');
-      } catch (secErr) {
-        console.warn('homepage_sections update notice:', secErr);
-      }
+      // Note: Cover videos/posters are persisted authoritatively in homepage_sections (sec-hero)
+      // exclusively via saveHomepageSection(), so saving general site settings never overwrites cover media.
     } catch (err: any) {
       console.warn('Supabase site config save notice:', err);
       return { success: false, error: err?.message || 'Supabase সংযোগে সমস্যা হয়েছে।' };

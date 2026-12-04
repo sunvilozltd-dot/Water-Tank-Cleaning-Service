@@ -1063,6 +1063,7 @@ export async function createSlugRedirect(
       { onConflict: 'from_path' }
     );
     if (error) return { success: false, error: error.message };
+    import('./urlRedirectService').then(({ invalidateUrlRedirectsCache }) => invalidateUrlRedirectsCache()).catch(() => {});
     import('./indexnowService').then(({ invalidateServerSeoCache }) => invalidateServerSeoCache()).catch(() => {});
     return { success: true };
   } catch (err: any) {
@@ -1075,6 +1076,7 @@ export async function deleteUrlRedirect(id: string): Promise<boolean> {
   try {
     const { error } = await supabase.from('url_redirects').delete().eq('id', id);
     if (!error) {
+      import('./urlRedirectService').then(({ invalidateUrlRedirectsCache }) => invalidateUrlRedirectsCache()).catch(() => {});
       import('./indexnowService').then(({ invalidateServerSeoCache }) => invalidateServerSeoCache()).catch(() => {});
     }
     return !error;

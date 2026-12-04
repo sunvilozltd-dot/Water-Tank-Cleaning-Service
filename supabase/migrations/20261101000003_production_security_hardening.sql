@@ -101,6 +101,9 @@ WITH CHECK (
 );
 
 -- 4. ENSURE VERIFIED OWNER ACCOUNTS ARE SEEDED & SYNCED WITH AUTH.USERS UUID
+-- Allow pre-provisioning before auth.users rows exist on fresh installs (matches 20261102)
+ALTER TABLE public.admin_users DROP CONSTRAINT IF EXISTS admin_users_id_fkey;
+
 INSERT INTO public.admin_users (id, email, role, name, is_active)
 SELECT 
     coalesce((SELECT id FROM auth.users WHERE lower(email) = 'sunvilozltd@gmail.com' LIMIT 1), '00000000-0000-0000-0000-000000000001'::uuid),

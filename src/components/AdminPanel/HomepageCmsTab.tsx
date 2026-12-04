@@ -30,6 +30,12 @@ import { HomepageSection } from '../../types/homepageCms';
 import { updateHeroVideoConfig } from '../../utils/siteConfigStore';
 import { uploadMediaItem, extractYouTubeId, validateVideoUrl } from '../../services/mediaService';
 import { persistHeroVideosToCentralRegistry } from '../../services/imageSyncService';
+import { invalidateServerSeoCache } from '../../services/indexnowService';
+import {
+  resolvePublishedCoverMedia,
+  buildVersionedCoverStoragePath,
+  sanitizePublishedMediaUrl
+} from '../../utils/coverMedia';
 import { recordAuditLog } from '../../services/auditService';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import { WebsiteImagesTab } from './WebsiteImagesTab';
@@ -65,54 +71,44 @@ export const HomepageCmsTab: React.FC = () => {
   const [newOfferLink, setNewOfferLink] = useState('/water-tank-cleaning-service');
   const [offersSaved, setOffersSaved] = useState(false);
 
-  // Find existing hero section from CMS or fallback to default
-  const heroSection = sections.find(s => s.sectionKey === 'hero' || s.id === 'sec-hero') || {
+  // Find existing hero section from CMS or construct a clean empty sec-hero record
+  const heroSection = sections.find(s => s.sectionKey === 'hero' || s.id === 'sec-hero') || ({
     id: 'sec-hero',
     sectionKey: 'hero',
+    sectionType: 'hero',
     title: 'Professional Water Tank Cleaning Service in Dhaka',
     titleBn: 'ঢাকায় প্রফেশনাল ওয়াটার ট্যাংক ক্লিনিং সার্ভিস',
     subtitle: 'Regular water tank and pipeline cleaning is essential for hygienic, safe water. Share your tank details — our team will review and provide a tailored quotation.',
     subtitleBn: 'নিয়মিত পানির ট্যাংক পরিষ্কার রাখা আপনার ও পরিবারের সুস্থতার জন্য জরুরি। আপনার ট্যাংকের তথ্য জানিয়ে রিকোয়েস্ট করুন, আমাদের টিম সঠিক কোটেশন প্রদান করবে।',
+    mediaType: 'none',
     isEnabled: true,
-    order: 0,
-    videoUrl: 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ',
-    mobileVideoUrl: 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j',
-    posterImageUrl: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
+    sortOrder: 1,
+    status: 'published',
+    videoUrl: '',
+    video2Url: '',
+    mobileVideoUrl: '',
+    video3Url: '',
+    posterImageUrl: '',
+    posterImage2Url: '',
+    posterImage3Url: '',
     settings: {
       videoEnabled: true,
+      coverMediaManaged: false,
       overlayOpacity: 0.72,
       overlayColor: 'navy'
     }
-  } as HomepageSection;
+  } as HomepageSection);
 
-  // Local state for All 3 Cover Videos
-  const [videoEnabled, setVideoEnabled] = useState<boolean>(
-    heroSection.settings?.videoEnabled ?? hero.videoEnabled ?? true
-  );
+  const initialResolvedCover = resolvePublishedCoverMedia(heroSection, hero);
 
-  // Video 1 (ছাদের পানির ট্যাংক ক্লিনিং - Rooftop Tank Cleaning)
-  const [video1Url, setVideo1Url] = useState<string>(
-    heroSection.videoUrl || hero.videoUrl || 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ'
-  );
-  const [poster1Url, setPoster1Url] = useState<string>(
-    heroSection.posterImageUrl || hero.posterImageUrl || 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg'
-  );
-
-  // Video 2 (আন্ডারগ্রাউন্ড রিজার্ভার ক্লিনিং - Underground Reservoir & Sludge Extraction)
-  const [video2Url, setVideo2Url] = useState<string>(
-    heroSection.video2Url || heroSection.mobileVideoUrl || hero.video2Url || hero.mobileVideoUrl || 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j'
-  );
-  const [poster2Url, setPoster2Url] = useState<string>(
-    heroSection.posterImage2Url || hero.posterImage2Url || 'https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg'
-  );
-
-  // Video 3 (পানির পাইপলাইন ক্লিনিং - Water Pipeline Descaling & Hydro-Pulse Wash)
-  const [video3Url, setVideo3Url] = useState<string>(
-    heroSection.video3Url || hero.video3Url || 'https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF'
-  );
-  const [poster3Url, setPoster3Url] = useState<string>(
-    heroSection.posterImage3Url || hero.posterImage3Url || 'https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg'
-  );
+  // Local state for All 3 Cover Videos (strictly from published DB record; 0 hardcoded starter URLs)
+  const [videoEnabled, setVideoEnabled] = useState<boolean>(initialResolvedCover.videoEnabled);
+  const [video1Url, setVideo1Url] = useState<string>(initialResolvedCover.slots[0].videoUrl);
+  const [poster1Url, setPoster1Url] = useState<string>(initialResolvedCover.slots[0].posterUrl);
+  const [video2Url, setVideo2Url] = useState<string>(initialResolvedCover.slots[1].videoUrl);
+  const [poster2Url, setPoster2Url] = useState<string>(initialResolvedCover.slots[1].posterUrl);
+  const [video3Url, setVideo3Url] = useState<string>(initialResolvedCover.slots[2].videoUrl);
+  const [poster3Url, setPoster3Url] = useState<string>(initialResolvedCover.slots[2].posterUrl);
 
   const [overlayOpacity, setOverlayOpacity] = useState<number>(
     heroSection.settings?.overlayOpacity ?? hero.overlayOpacity ?? 0.72
@@ -180,33 +176,46 @@ export const HomepageCmsTab: React.FC = () => {
     }
   };
 
-  // Sync state if external hero config updates
+  // Sync state whenever the authoritative sec-hero record refreshes from Supabase
   useEffect(() => {
-    if (heroSection) {
-      setVideoEnabled(heroSection.settings?.videoEnabled ?? hero.videoEnabled ?? true);
-      setVideo1Url(heroSection.videoUrl || hero.videoUrl || 'https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ');
-      setPoster1Url(heroSection.posterImageUrl || hero.posterImageUrl || 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg');
-      setVideo2Url(heroSection.video2Url || heroSection.mobileVideoUrl || hero.video2Url || hero.mobileVideoUrl || 'https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j');
-      setPoster2Url(heroSection.posterImage2Url || hero.posterImage2Url || 'https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg');
-      setVideo3Url(heroSection.video3Url || hero.video3Url || 'https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF');
-      setPoster3Url(heroSection.posterImage3Url || hero.posterImage3Url || 'https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg');
-      setOverlayOpacity(heroSection.settings?.overlayOpacity ?? hero.overlayOpacity ?? 0.72);
-      setOverlayColor((heroSection.settings?.overlayColor as any) ?? hero.overlayColor ?? 'navy');
-    }
-  }, [heroSection.id, hero.videoUrl, hero.video2Url, hero.video3Url]);
+    const resolved = resolvePublishedCoverMedia(heroSection, hero);
+    setVideoEnabled(resolved.videoEnabled);
+    setVideo1Url(resolved.slots[0].videoUrl);
+    setPoster1Url(resolved.slots[0].posterUrl);
+    setVideo2Url(resolved.slots[1].videoUrl);
+    setPoster2Url(resolved.slots[1].posterUrl);
+    setVideo3Url(resolved.slots[2].videoUrl);
+    setPoster3Url(resolved.slots[2].posterUrl);
+    setOverlayOpacity(heroSection.settings?.overlayOpacity ?? hero.overlayOpacity ?? 0.72);
+    setOverlayColor((heroSection.settings?.overlayColor as any) ?? hero.overlayColor ?? 'navy');
+  }, [
+    heroSection.id,
+    heroSection.updatedAt,
+    heroSection.videoUrl,
+    heroSection.video2Url,
+    heroSection.video3Url,
+    heroSection.posterImageUrl,
+    heroSection.posterImage2Url,
+    heroSection.posterImage3Url,
+    hero.videoUrl,
+    hero.video2Url,
+    hero.video3Url
+  ]);
 
-  // Video 1 Upload Handler
+  // Video 1 Upload Handler (versioned unique Supabase Storage path, remote upload required)
   const handleVideo1Upload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       setUploadingVideo1(true);
       setUploadFeedback(null);
-      const media = await uploadMediaItem(file, 'video');
-      setVideo1Url(media.publicUrl || media.storagePath || '');
+      const customStoragePath = buildVersionedCoverStoragePath(1, 'video', file.name);
+      const media = await uploadMediaItem(file, 'video', { customStoragePath, requireRemote: true });
+      setVideo1Url(media.publicUrl || '');
+      setVideo1ErrorBn(null);
       setVideoEnabled(true);
-      setUploadFeedback({ type: 'success', message: 'Video 1 (ছাদের পানির ট্যাংক) সফলভাবে আপলোড করা হয়েছে!' });
-      setTimeout(() => setUploadFeedback(null), 5000);
+      setUploadFeedback({ type: 'success', message: 'Video 1 সফলভাবে Supabase Storage-এ আপলোড হয়েছে। লাইভ করতে নিচের Save বাটনে ক্লিক করুন।' });
+      setTimeout(() => setUploadFeedback(null), 6000);
     } catch (err: any) {
       setUploadFeedback({ type: 'error', message: err?.message || 'Video 1 আপলোড করতে সমস্যা হয়েছে।' });
     } finally {
@@ -222,10 +231,11 @@ export const HomepageCmsTab: React.FC = () => {
     try {
       setUploadingPoster1(true);
       setUploadFeedback(null);
-      const media = await uploadMediaItem(file, 'image');
-      setPoster1Url(media.publicUrl || media.storagePath || '');
-      setUploadFeedback({ type: 'success', message: 'Poster 1 ছবি সফলভাবে আপলোড হয়েছে!' });
-      setTimeout(() => setUploadFeedback(null), 5000);
+      const customStoragePath = buildVersionedCoverStoragePath(1, 'poster', file.name);
+      const media = await uploadMediaItem(file, 'image', { customStoragePath, requireRemote: true });
+      setPoster1Url(media.publicUrl || '');
+      setUploadFeedback({ type: 'success', message: 'Poster 1 সফলভাবে আপলোড হয়েছে। লাইভ করতে Save বাটনে ক্লিক করুন।' });
+      setTimeout(() => setUploadFeedback(null), 6000);
     } catch (err: any) {
       setUploadFeedback({ type: 'error', message: err?.message || 'Poster 1 আপলোড করতে সমস্যা হয়েছে।' });
     } finally {
@@ -241,11 +251,13 @@ export const HomepageCmsTab: React.FC = () => {
     try {
       setUploadingVideo2(true);
       setUploadFeedback(null);
-      const media = await uploadMediaItem(file, 'video');
-      setVideo2Url(media.publicUrl || media.storagePath || '');
+      const customStoragePath = buildVersionedCoverStoragePath(2, 'video', file.name);
+      const media = await uploadMediaItem(file, 'video', { customStoragePath, requireRemote: true });
+      setVideo2Url(media.publicUrl || '');
+      setVideo2ErrorBn(null);
       setVideoEnabled(true);
-      setUploadFeedback({ type: 'success', message: 'Video 2 (আন্ডারগ্রাউন্ড রিজার্ভার) সফলভাবে আপলোড করা হয়েছে!' });
-      setTimeout(() => setUploadFeedback(null), 5000);
+      setUploadFeedback({ type: 'success', message: 'Video 2 সফলভাবে Supabase Storage-এ আপলোড হয়েছে। লাইভ করতে নিচের Save বাটনে ক্লিক করুন।' });
+      setTimeout(() => setUploadFeedback(null), 6000);
     } catch (err: any) {
       setUploadFeedback({ type: 'error', message: err?.message || 'Video 2 আপলোড করতে সমস্যা হয়েছে।' });
     } finally {
@@ -261,10 +273,11 @@ export const HomepageCmsTab: React.FC = () => {
     try {
       setUploadingPoster2(true);
       setUploadFeedback(null);
-      const media = await uploadMediaItem(file, 'image');
-      setPoster2Url(media.publicUrl || media.storagePath || '');
-      setUploadFeedback({ type: 'success', message: 'Poster 2 ছবি সফলভাবে আপলোড হয়েছে!' });
-      setTimeout(() => setUploadFeedback(null), 5000);
+      const customStoragePath = buildVersionedCoverStoragePath(2, 'poster', file.name);
+      const media = await uploadMediaItem(file, 'image', { customStoragePath, requireRemote: true });
+      setPoster2Url(media.publicUrl || '');
+      setUploadFeedback({ type: 'success', message: 'Poster 2 সফলভাবে আপলোড হয়েছে। লাইভ করতে Save বাটনে ক্লিক করুন।' });
+      setTimeout(() => setUploadFeedback(null), 6000);
     } catch (err: any) {
       setUploadFeedback({ type: 'error', message: err?.message || 'Poster 2 আপলোড করতে সমস্যা হয়েছে।' });
     } finally {
@@ -280,11 +293,13 @@ export const HomepageCmsTab: React.FC = () => {
     try {
       setUploadingVideo3(true);
       setUploadFeedback(null);
-      const media = await uploadMediaItem(file, 'video');
-      setVideo3Url(media.publicUrl || media.storagePath || '');
+      const customStoragePath = buildVersionedCoverStoragePath(3, 'video', file.name);
+      const media = await uploadMediaItem(file, 'video', { customStoragePath, requireRemote: true });
+      setVideo3Url(media.publicUrl || '');
+      setVideo3ErrorBn(null);
       setVideoEnabled(true);
-      setUploadFeedback({ type: 'success', message: 'Video 3 (পানির পাইপলাইন) সফলভাবে আপলোড করা হয়েছে!' });
-      setTimeout(() => setUploadFeedback(null), 5000);
+      setUploadFeedback({ type: 'success', message: 'Video 3 সফলভাবে Supabase Storage-এ আপলোড হয়েছে। লাইভ করতে নিচের Save বাটনে ক্লিক করুন।' });
+      setTimeout(() => setUploadFeedback(null), 6000);
     } catch (err: any) {
       setUploadFeedback({ type: 'error', message: err?.message || 'Video 3 আপলোড করতে সমস্যা হয়েছে।' });
     } finally {
@@ -300,10 +315,11 @@ export const HomepageCmsTab: React.FC = () => {
     try {
       setUploadingPoster3(true);
       setUploadFeedback(null);
-      const media = await uploadMediaItem(file, 'image');
-      setPoster3Url(media.publicUrl || media.storagePath || '');
-      setUploadFeedback({ type: 'success', message: 'Poster 3 ছবি সফলভাবে আপলোড হয়েছে!' });
-      setTimeout(() => setUploadFeedback(null), 5000);
+      const customStoragePath = buildVersionedCoverStoragePath(3, 'poster', file.name);
+      const media = await uploadMediaItem(file, 'image', { customStoragePath, requireRemote: true });
+      setPoster3Url(media.publicUrl || '');
+      setUploadFeedback({ type: 'success', message: 'Poster 3 সফলভাবে আপলোড হয়েছে। লাইভ করতে Save বাটনে ক্লিক করুন।' });
+      setTimeout(() => setUploadFeedback(null), 6000);
     } catch (err: any) {
       setUploadFeedback({ type: 'error', message: err?.message || 'Poster 3 আপলোড করতে সমস্যা হয়েছে।' });
     } finally {
@@ -312,117 +328,129 @@ export const HomepageCmsTab: React.FC = () => {
     }
   };
 
-  // Save All 3 Video Settings to Supabase Database & Central Store
+  // Save All 3 Cover Slots & Posters authoritatively to Supabase homepage_sections (sec-hero)
   const handleSaveHeroVideo = async () => {
     try {
       setSaving(true);
       setSavedSuccess(false);
       setUploadFeedback(null);
 
-      // Validate Video 1 URL
-      const v1Check = validateVideoUrl(video1Url);
-      if (!v1Check.isValid) {
-        setVideo1ErrorBn(v1Check.errorBn || 'কভার কলাম ১ (ভিডিও ১) এর লিঙ্কটি সঠিক নয়।');
-        setUploadFeedback({ type: 'error', message: `কভার কলাম ১ (ভিডিও ১): ${v1Check.errorBn}` });
-        setSaving(false);
-        return;
+      const cleanV1 = sanitizePublishedMediaUrl(video1Url);
+      const cleanV2 = sanitizePublishedMediaUrl(video2Url);
+      const cleanV3 = sanitizePublishedMediaUrl(video3Url);
+      const cleanP1 = sanitizePublishedMediaUrl(poster1Url);
+      const cleanP2 = sanitizePublishedMediaUrl(poster2Url);
+      const cleanP3 = sanitizePublishedMediaUrl(poster3Url);
+
+      // Validate each non-empty video URL (empty slots are permitted and omitted on public homepage)
+      if (cleanV1) {
+        const v1Check = validateVideoUrl(cleanV1);
+        if (!v1Check.isValid) {
+          setVideo1ErrorBn(v1Check.errorBn || 'কভার কলাম ১ (ভিডিও ১) এর লিঙ্কটি সঠিক নয়।');
+          setUploadFeedback({ type: 'error', message: `কভার কলাম ১ (ভিডিও ১): ${v1Check.errorBn}` });
+          setSaving(false);
+          return;
+        }
       }
       setVideo1ErrorBn(null);
 
-      // Validate Video 2 URL
-      const v2Check = validateVideoUrl(video2Url);
-      if (!v2Check.isValid) {
-        setVideo2ErrorBn(v2Check.errorBn || 'কভার কলাম ২ (ভিডিও ২) এর লিঙ্কটি সঠিক নয়।');
-        setUploadFeedback({ type: 'error', message: `কভার কলাম ২ (ভিডিও ২): ${v2Check.errorBn}` });
-        setSaving(false);
-        return;
+      if (cleanV2) {
+        const v2Check = validateVideoUrl(cleanV2);
+        if (!v2Check.isValid) {
+          setVideo2ErrorBn(v2Check.errorBn || 'কভার কলাম ২ (ভিডিও ২) এর লিঙ্কটি সঠিক নয়।');
+          setUploadFeedback({ type: 'error', message: `কভার কলাম ২ (ভিডিও ২): ${v2Check.errorBn}` });
+          setSaving(false);
+          return;
+        }
       }
       setVideo2ErrorBn(null);
 
-      // Validate Video 3 URL if provided
-      if (video3Url && video3Url.trim()) {
-        const v3Check = validateVideoUrl(video3Url);
+      if (cleanV3) {
+        const v3Check = validateVideoUrl(cleanV3);
         if (!v3Check.isValid) {
           setVideo3ErrorBn(v3Check.errorBn || 'কভার কলাম ৩ (ভিডিও ৩) এর লিঙ্কটি সঠিক নয়।');
           setUploadFeedback({ type: 'error', message: `কভার কলাম ৩ (ভিডিও ৩): ${v3Check.errorBn}` });
           setSaving(false);
           return;
         }
-        setVideo3ErrorBn(null);
       }
+      setVideo3ErrorBn(null);
 
-      // 1. Update Homepage CMS Section in Supabase (targeting 'sec-hero')
-      const ytId1 = extractYouTubeId(video1Url);
-      const ytId2 = extractYouTubeId(video2Url);
-      const ytId3 = extractYouTubeId(video3Url);
+      // 1. Authoritative write to public.homepage_sections (row id = 'sec-hero')
+      const ytId1 = cleanV1 ? extractYouTubeId(cleanV1) : null;
 
       const updatedHeroSection: HomepageSection = {
         ...heroSection,
         id: 'sec-hero',
         sectionKey: 'hero',
-        videoUrl: video1Url,
-        video2Url: video2Url,
-        mobileVideoUrl: video2Url,
-        video3Url: video3Url,
-        posterImageUrl: poster1Url,
-        posterImage2Url: poster2Url,
-        posterImage3Url: poster3Url,
-        mediaType: ytId1 ? 'youtube' : 'video',
-        youtubeUrl: ytId1 ? video1Url : undefined,
+        sectionType: 'hero',
+        videoUrl: cleanV1 || undefined,
+        video2Url: cleanV2 || undefined,
+        mobileVideoUrl: cleanV2 || undefined,
+        video3Url: cleanV3 || undefined,
+        posterImageUrl: cleanP1 || undefined,
+        posterImage2Url: cleanP2 || undefined,
+        posterImage3Url: cleanP3 || undefined,
+        mediaType: ytId1 ? 'youtube' : (cleanV1 ? 'video' : 'none'),
+        youtubeUrl: ytId1 ? cleanV1 : undefined,
         youtubeVideoId: ytId1 || undefined,
         content: {
           ...(heroSection.content || {}),
-          video1Url,
-          video2Url,
-          video3Url,
-          mobileVideoUrl: video2Url,
-          posterImage1Url: poster1Url,
-          posterImage2Url: poster2Url,
-          posterImage3Url: poster3Url
+          coverMediaManaged: true,
+          video1Url: cleanV1 || null,
+          video2Url: cleanV2 || null,
+          video3Url: cleanV3 || null,
+          mobileVideoUrl: cleanV2 || null,
+          posterImage1Url: cleanP1 || null,
+          posterImage2Url: cleanP2 || null,
+          posterImage3Url: cleanP3 || null
         },
         settings: {
           ...(heroSection.settings || {}),
+          coverMediaManaged: true,
           videoEnabled,
           overlayOpacity: Number(overlayOpacity),
           overlayColor,
-          video1Url,
-          video2Url,
-          video3Url,
-          mobileVideoUrl: video2Url,
-          posterImage1Url: poster1Url,
-          posterImage2Url: poster2Url,
-          posterImage3Url: poster3Url
+          video1Url: cleanV1 || null,
+          video2Url: cleanV2 || null,
+          video3Url: cleanV3 || null,
+          mobileVideoUrl: cleanV2 || null,
+          posterImage1Url: cleanP1 || null,
+          posterImage2Url: cleanP2 || null,
+          posterImage3Url: cleanP3 || null
         }
       };
 
       const cmsSaved = await updateSection(updatedHeroSection);
       if (!cmsSaved) {
-        throw new Error('Supabase ডেটাবেজে ভিডিও সংরক্ষণ করা সম্ভব হয়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ চেক করে পুনরায় চেষ্টা করুন।');
+        throw new Error('Supabase ডেটাবেজে (homepage_sections) কভার মিডিয়া সংরক্ষণ নিশ্চিত হয়নি। অনুগ্রহ করে অ্যাডমিন সেশন ও ইন্টারনেট সংযোগ চেক করে পুনরায় চেষ্টা করুন।');
       }
 
-      // 2. Persist to siteConfigStore (public.site_settings) for cross-browser synchronization
+      // 2. Keep legacy site_settings & storage registry mirrored with identical values (including cleared empty slots)
       await updateHeroVideoConfig({
         videoEnabled,
-        videoUrl: video1Url,
-        video2Url: video2Url,
-        mobileVideoUrl: video2Url,
-        video3Url: video3Url,
-        posterImageUrl: poster1Url,
-        posterImage2Url: poster2Url,
-        posterImage3Url: poster3Url,
+        videoUrl: cleanV1,
+        video2Url: cleanV2,
+        mobileVideoUrl: cleanV2,
+        video3Url: cleanV3,
+        posterImageUrl: cleanP1,
+        posterImage2Url: cleanP2,
+        posterImage3Url: cleanP3,
         overlayOpacity: Number(overlayOpacity),
         overlayColor
       });
 
-      // 3. Persist to Central Storage Registry (site-media/config/registry_*.json) for cross-device/incognito sync
       await persistHeroVideosToCentralRegistry({
-        video1Url,
-        video2Url,
-        video3Url,
-        poster1Url,
-        poster2Url,
-        poster3Url
+        video1Url: cleanV1,
+        video2Url: cleanV2,
+        video3Url: cleanV3,
+        poster1Url: cleanP1,
+        poster2Url: cleanP2,
+        poster3Url: cleanP3
       });
+
+      // 3. Invalidate server SSR/LKG cache so incognito/fresh browsers receive the updated slots immediately
+      await invalidateServerSeoCache().catch(() => {});
 
       // 4. Log audit event
       await recordAuditLog(
@@ -430,14 +458,20 @@ export const HomepageCmsTab: React.FC = () => {
         'Updated Cover Tri-Videos',
         'HeroSection',
         'sec-hero',
-        `Cover Videos Saved: V1=${video1Url.slice(0, 35)}, V2=${video2Url.slice(0, 35)}, V3=${video3Url.slice(0, 35)}`
+        `Cover Slots Saved: V1=${cleanV1 ? cleanV1.slice(0, 35) : '(cleared)'}, V2=${cleanV2 ? cleanV2.slice(0, 35) : '(cleared)'}, V3=${cleanV3 ? cleanV3.slice(0, 35) : '(cleared)'}`
       );
 
-      // 5. Refresh global config context
+      // 5. Sync local inputs and global config context
+      setVideo1Url(cleanV1);
+      setVideo2Url(cleanV2);
+      setVideo3Url(cleanV3);
+      setPoster1Url(cleanP1);
+      setPoster2Url(cleanP2);
+      setPoster3Url(cleanP3);
       refreshConfig();
 
       setSavedSuccess(true);
-      setUploadFeedback({ type: 'success', message: 'কভার কলাম ১ ও কলাম ২-এর ভিডিও সফলভাবে Supabase ডেটাবেজে সংরক্ষিত হয়েছে!' });
+      setUploadFeedback({ type: 'success', message: '৩টি কভার স্লট ও পোস্টার সফলভাবে Supabase ডেটাবেজে সংরক্ষিত এবং লাইভ ক্যাশ রিফ্রেশ হয়েছে!' });
       setTimeout(() => {
         setSavedSuccess(false);
       }, 5000);
@@ -451,24 +485,14 @@ export const HomepageCmsTab: React.FC = () => {
     }
   };
 
-  // Preset realistic cleaning video URLs for easy 1-click test
-  const cleaningVideoPresets = [
-    {
-      title: 'Local High-Pressure Water Jet Cleaning (Default)',
-      url: '/videos/tank-cleaning-desktop.mp4',
-      mobileUrl: '/videos/tank-cleaning-mobile.mp4'
-    },
-    {
-      title: 'Pressure Cleaning & Surface Wash',
-      url: '/videos/tank-cleaning-desktop.mp4',
-      mobileUrl: '/videos/tank-cleaning-mobile.mp4'
-    },
-    {
-      title: 'Water Tank High-Pressure Wash',
-      url: '/videos/tank-cleaning-desktop.mp4',
-      mobileUrl: '/videos/tank-cleaning-desktop.mp4'
-    }
-  ];
+  // Active slots computed identically to the public Hero.tsx for live Admin previews
+  const previewActiveSlots = (videoEnabled
+    ? [
+        { slot: 1 as const, label: '১. ছাদের পানির ট্যাংক ক্লিনিং', shortLabel: 'V1: ছাদ', borderClass: 'border-cyan-500/40', badgeClass: 'text-cyan-300', videoUrl: sanitizePublishedMediaUrl(video1Url), posterUrl: sanitizePublishedMediaUrl(poster1Url) },
+        { slot: 2 as const, label: '২. আন্ডারগ্রাউন্ড রিজার্ভার ও স্লাজ উত্তোলন', shortLabel: 'V2: রিজার্ভার', borderClass: 'border-blue-500/40', badgeClass: 'text-blue-300', videoUrl: sanitizePublishedMediaUrl(video2Url), posterUrl: sanitizePublishedMediaUrl(poster2Url) },
+        { slot: 3 as const, label: '৩. পানির পাইপলাইন ফ্লাশিং ও ওয়াশ', shortLabel: 'V3: পাইপলাইন', borderClass: 'border-emerald-500/40', badgeClass: 'text-emerald-300', videoUrl: sanitizePublishedMediaUrl(video3Url), posterUrl: sanitizePublishedMediaUrl(poster3Url) }
+      ].filter((s) => Boolean(s.videoUrl || s.posterUrl))
+    : []);
 
   return (
     <div className="space-y-6">
@@ -661,7 +685,7 @@ export const HomepageCmsTab: React.FC = () => {
                     type="text"
                     value={video1Url}
                     onChange={(e) => handleVideo1Change(e.target.value)}
-                    placeholder="e.g. /videos/tank-cleaning-desktop.mp4 or https://www.youtube.com/watch?v=..."
+                    placeholder="https://www.youtube.com/watch?v=... বা Supabase Storage MP4 লিঙ্ক"
                     className={`flex-1 bg-slate-950 border rounded-lg px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none font-mono ${
                       video1ErrorBn ? 'border-red-500 focus:border-red-400' : 'border-slate-700 focus:border-cyan-500'
                     }`}
@@ -699,13 +723,13 @@ export const HomepageCmsTab: React.FC = () => {
                     />
                     <div className="flex-1 min-w-0 text-xs">
                       <div className="font-semibold text-white truncate">▶ YouTube Video 1 Connected</div>
-                      <div className="text-[11px] text-emerald-400">✓ Ready for Autoplay in Hero Column 1</div>
+                      <div className="text-[11px] text-emerald-400">✓ Ready for Hero Column 1</div>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Video 1 File Upload & Reset */}
+              {/* Video 1 File Upload & Clear Slot */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <label className="cursor-pointer px-3.5 py-2 bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-semibold rounded-lg flex items-center gap-2 shadow-sm transition-colors">
                   <Upload className="w-3.5 h-3.5" />
@@ -722,29 +746,40 @@ export const HomepageCmsTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setVideo1Url('/videos/tank-cleaning-desktop.mp4');
+                    setVideo1Url('');
+                    setPoster1Url('');
                     setVideo1ErrorBn(null);
                   }}
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg flex items-center gap-1.5 border border-slate-700 transition-colors"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>ডিফল্ট ভিডিও ১ সেট করুন</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>স্লট ১ ফাঁকা করুন</span>
                 </button>
               </div>
 
               {/* Video 1 Poster / Fallback Image */}
               <div className="pt-2 border-t border-slate-800/80">
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  ভিডিও ১ পোস্টার ছবি (Fallback Poster Image)
+                  ভিডিও ১ পোস্টার ছবি (Cover Poster Image)
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={poster1Url}
                     onChange={(e) => setPoster1Url(e.target.value)}
-                    placeholder="https://... বা https://img.youtube.com/vi/..."
+                    placeholder="https://... (আপলোড করা পোস্টার ছবির লিঙ্ক)"
                     className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
                   />
+                  {poster1Url && (
+                    <button
+                      type="button"
+                      onClick={() => setPoster1Url('')}
+                      className="p-1.5 text-red-400 hover:text-red-300 hover:bg-slate-800 rounded-lg border border-slate-700 transition-colors"
+                      title="Clear Poster 1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <label className="cursor-pointer px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg flex items-center gap-1.5 border border-slate-700 shrink-0">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{uploadingPoster1 ? 'আপলোড...' : 'পোস্টার ১ আপলোড'}</span>
@@ -796,7 +831,7 @@ export const HomepageCmsTab: React.FC = () => {
                     type="text"
                     value={video2Url}
                     onChange={(e) => handleVideo2Change(e.target.value)}
-                    placeholder="e.g. /videos/tank-cleaning-mobile.mp4 or https://www.youtube.com/watch?v=..."
+                    placeholder="https://www.youtube.com/watch?v=... বা Supabase Storage MP4 লিঙ্ক"
                     className={`flex-1 bg-slate-950 border rounded-lg px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none font-mono ${
                       video2ErrorBn ? 'border-red-500 focus:border-red-400' : 'border-slate-700 focus:border-blue-500'
                     }`}
@@ -834,13 +869,13 @@ export const HomepageCmsTab: React.FC = () => {
                     />
                     <div className="flex-1 min-w-0 text-xs">
                       <div className="font-semibold text-white truncate">▶ YouTube Video 2 Connected</div>
-                      <div className="text-[11px] text-emerald-400">✓ Ready for Autoplay in Hero Column 2</div>
+                      <div className="text-[11px] text-emerald-400">✓ Ready for Hero Column 2</div>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Video 2 File Upload & Reset */}
+              {/* Video 2 File Upload & Clear Slot */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <label className="cursor-pointer px-3.5 py-2 bg-blue-700 hover:bg-blue-600 text-white text-xs font-semibold rounded-lg flex items-center gap-2 shadow-sm transition-colors">
                   <Upload className="w-3.5 h-3.5" />
@@ -857,29 +892,40 @@ export const HomepageCmsTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    setVideo2Url('/videos/tank-cleaning-mobile.mp4');
+                    setVideo2Url('');
+                    setPoster2Url('');
                     setVideo2ErrorBn(null);
                   }}
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg flex items-center gap-1.5 border border-slate-700 transition-colors"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>ডিফল্ট ভিডিও ২ সেট করুন</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>স্লট ২ ফাঁকা করুন</span>
                 </button>
               </div>
 
               {/* Video 2 Poster / Fallback Image */}
               <div className="pt-2 border-t border-slate-800/80">
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  ভিডিও ২ পোস্টার ছবি (Fallback Poster Image)
+                  ভিডিও ২ পোস্টার ছবি (Cover Poster Image)
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={poster2Url}
                     onChange={(e) => setPoster2Url(e.target.value)}
-                    placeholder="https://... বা https://img.youtube.com/vi/..."
+                    placeholder="https://... (আপলোড করা পোস্টার ছবির লিঙ্ক)"
                     className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 font-mono"
                   />
+                  {poster2Url && (
+                    <button
+                      type="button"
+                      onClick={() => setPoster2Url('')}
+                      className="p-1.5 text-red-400 hover:text-red-300 hover:bg-slate-800 rounded-lg border border-slate-700 transition-colors"
+                      title="Clear Poster 2"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <label className="cursor-pointer px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg flex items-center gap-1.5 border border-slate-700 shrink-0">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{uploadingPoster2 ? 'আপলোড...' : 'পোস্টার ২ আপলোড'}</span>
@@ -931,7 +977,7 @@ export const HomepageCmsTab: React.FC = () => {
                     type="text"
                     value={video3Url}
                     onChange={(e) => handleVideo3Change(e.target.value)}
-                    placeholder="e.g. https://www.youtube.com/watch?v=... or /videos/tank-cleaning-desktop.mp4"
+                    placeholder="https://www.youtube.com/watch?v=... বা Supabase Storage MP4 লিঙ্ক"
                     className={`flex-1 bg-slate-950 border rounded-lg px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none font-mono ${
                       video3ErrorBn ? 'border-red-500 focus:border-red-400' : 'border-slate-700 focus:border-emerald-500'
                     }`}
@@ -969,13 +1015,13 @@ export const HomepageCmsTab: React.FC = () => {
                     />
                     <div className="flex-1 min-w-0 text-xs">
                       <div className="font-semibold text-white truncate">▶ YouTube Video 3 Connected</div>
-                      <div className="text-[11px] text-emerald-400">✓ Ready for Autoplay in Hero Column 3</div>
+                      <div className="text-[11px] text-emerald-400">✓ Ready for Hero Column 3</div>
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Video 3 File Upload & Reset */}
+              {/* Video 3 File Upload & Clear Slot */}
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <label className="cursor-pointer px-3.5 py-2 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg flex items-center gap-2 shadow-sm transition-colors">
                   <Upload className="w-3.5 h-3.5" />
@@ -993,28 +1039,39 @@ export const HomepageCmsTab: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setVideo3Url('');
+                    setPoster3Url('');
                     setVideo3ErrorBn(null);
                   }}
                   className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg flex items-center gap-1.5 border border-slate-700 transition-colors"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>ভিডিও ৩ ফাঁকা করুন</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>স্লট ৩ ফাঁকা করুন</span>
                 </button>
               </div>
 
               {/* Video 3 Poster / Fallback Image */}
               <div className="pt-2 border-t border-slate-800/80">
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  ভিডিও ৩ পোস্টার ছবি (Fallback Poster Image)
+                  ভিডিও ৩ পোস্টার ছবি (Cover Poster Image)
                 </label>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={poster3Url}
                     onChange={(e) => setPoster3Url(e.target.value)}
-                    placeholder="https://... or https://images.unsplash.com/..."
+                    placeholder="https://... (আপলোড করা পোস্টার ছবির লিঙ্ক)"
                     className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 font-mono"
                   />
+                  {poster3Url && (
+                    <button
+                      type="button"
+                      onClick={() => setPoster3Url('')}
+                      className="p-1.5 text-red-400 hover:text-red-300 hover:bg-slate-800 rounded-lg border border-slate-700 transition-colors"
+                      title="Clear Poster 3"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   <label className="cursor-pointer px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg flex items-center gap-1.5 border border-slate-700 shrink-0">
                     <Upload className="w-3.5 h-3.5" />
                     <span>{uploadingPoster3 ? 'আপলোড...' : 'পোস্টার ৩ আপলোড'}</span>
@@ -1030,56 +1087,10 @@ export const HomepageCmsTab: React.FC = () => {
               </div>
             </div>
 
-            {/* Quick 1-Click Realistic Footage Presets */}
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Sparkles className="w-4 h-4 text-amber-400" />
-                  <h4 className="text-xs font-semibold text-white">৩টি ভিডিওর প্রস্তুতকৃত ফুটেজ প্রিসেট (Presets):</h4>
-                </div>
-                <span className="text-[11px] text-slate-400">এক ক্লিকে ৩টি ভিডিও ও পোস্টার লোড করুন</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVideo1Url('https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ');
-                    setPoster1Url('https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg');
-                    setVideo2Url('https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j');
-                    setPoster2Url('https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg');
-                    setVideo3Url('https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF');
-                    setPoster3Url('https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg');
-                    setVideoEnabled(true);
-                  }}
-                  className="p-3 bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-blue-600 rounded-lg text-left transition-all"
-                >
-                  <div className="font-semibold text-white text-xs">স্ট্যান্ডার্ড ট্রাই-ভিডিও সেট (Default)</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">ছাদের ট্যাংক + আন্ডারগ্রাউন্ড রিজার্ভার + পাইপলাইন ওয়াশ</div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVideo1Url('https://youtu.be/vaVkY5afSSE?si=h0czPzjN6VtSIvXZ');
-                    setPoster1Url('https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg');
-                    setVideo2Url('https://youtu.be/WY01Mrj5tzc?si=T6DQpEJagoLttn4j');
-                    setPoster2Url('https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg');
-                    setVideo3Url('https://youtu.be/aE30Yl5Qpt4?si=WyubHkRWWDhyR8OF');
-                    setPoster3Url('https://img.youtube.com/vi/aE30Yl5Qpt4/hqdefault.jpg');
-                    setVideoEnabled(true);
-                  }}
-                  className="p-3 bg-slate-950 hover:bg-slate-850 border border-slate-800 hover:border-cyan-600 rounded-lg text-left transition-all"
-                >
-                  <div className="font-semibold text-white text-xs">হাই-প্রেশার রোটারি ওয়াশ সেট</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">১৫০ বার রোটারি জেট + ডাবল স্লাজ এক্সট্র্যাকশন</div>
-                </button>
-              </div>
-            </div>
-
             {/* Action Bar */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <div className="text-xs text-slate-400">
-                পরিবর্তনগুলো সাথে সাথে Supabase এবং লাইভ ওয়েবসাইটে সেভ হবে।
+                সংরক্ষিত স্লটগুলো সরাসরি Supabase (homepage_sections) থেকে সকল ব্রাউজারে সমানভাবে দেখাবে। ফাঁকা স্লট ওয়েবসাইট থেকে বাদ থাকবে।
               </div>
               <button
                 type="button"
@@ -1088,113 +1099,89 @@ export const HomepageCmsTab: React.FC = () => {
                 className="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-blue-600/30 transition-all flex items-center gap-2 disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
-                <span>{saving ? 'ডেটাবেজে সেভ হচ্ছে...' : '৩টি কভার ভিডিও সংরক্ষণ করুন (Save All 3 Videos)'}</span>
+                <span>{saving ? 'ডেটাবেজে সেভ হচ্ছে...' : 'কভার স্লট সংরক্ষণ করুন (Save Cover Slots)'}</span>
               </button>
             </div>
           </div>
 
-          {/* Right column: Live Real-Time Tri-Video Preview */}
+          {/* Right column: Live Real-Time Cover Preview */}
           <div className="lg:col-span-4 space-y-4">
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-sm sticky top-20">
               <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-800">
                 <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                   <Eye className="w-3.5 h-3.5 text-blue-400" />
-                  <span>কভার ৩টি ভিডিও লাইভ প্রিভিউ</span>
+                  <span>কভার লাইভ প্রিভিউ ({previewActiveSlots.length}/৩ স্লট)</span>
                 </span>
                 <div className="flex items-center gap-1 bg-slate-950 p-0.5 rounded border border-slate-800 text-[10px]">
                   <button
                     onClick={() => setPreviewDevice('desktop')}
                     className={`px-2 py-0.5 rounded transition-all ${previewDevice === 'desktop' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
                   >
-                    Desktop (3 Columns)
+                    Desktop
                   </button>
                   <button
                     onClick={() => setPreviewDevice('mobile')}
                     className={`px-2 py-0.5 rounded transition-all ${previewDevice === 'mobile' ? 'bg-blue-600 text-white' : 'text-slate-400'}`}
                   >
-                    Mobile (Stacked)
+                    Mobile
                   </button>
                 </div>
               </div>
 
-              {/* Tri-Video Container */}
+              {/* Active Cover Slots Container (empty slots are omitted exactly as on live homepage) */}
               <div className="bg-[#123047] p-2 sm:p-2.5 rounded-lg border border-slate-700">
-                <div className={previewDevice === 'desktop' ? 'grid grid-cols-3 gap-1.5' : 'grid grid-cols-1 gap-1.5'}>
-                  {/* Preview Video 1 */}
-                  <div className="w-full aspect-video rounded overflow-hidden bg-black relative border border-cyan-500/30">
-                    {extractYouTubeId(video1Url) ? (
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${extractYouTubeId(video1Url)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${extractYouTubeId(video1Url)}&playsinline=1`}
-                        className="w-full h-full object-cover pointer-events-none"
-                        title="V1"
-                      />
-                    ) : (
-                      <video
-                        key={video1Url}
-                        src={video1Url}
-                        poster={poster1Url}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
-                    )}
-                    <div className="absolute top-1 left-1 bg-black/70 text-[9px] text-cyan-300 px-1 py-0.5 rounded font-mono">
-                      V1: ছাদ
-                    </div>
+                {previewActiveSlots.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    কোনো কভার ভিডিও/পোস্টার কনফিগার করা নেই। পাবলিক হোমপেজে কভার স্ট্রিপ বাদ থাকবে।
                   </div>
-
-                  {/* Preview Video 2 */}
-                  <div className="w-full aspect-video rounded overflow-hidden bg-black relative border border-blue-500/30">
-                    {extractYouTubeId(video2Url) ? (
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${extractYouTubeId(video2Url)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${extractYouTubeId(video2Url)}&playsinline=1`}
-                        className="w-full h-full object-cover pointer-events-none"
-                        title="V2"
-                      />
-                    ) : (
-                      <video
-                        key={video2Url}
-                        src={video2Url}
-                        poster={poster2Url}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
-                    )}
-                    <div className="absolute top-1 left-1 bg-black/70 text-[9px] text-blue-300 px-1 py-0.5 rounded font-mono">
-                      V2: রিজার্ভার
-                    </div>
+                ) : (
+                  <div
+                    className={
+                      previewDevice === 'desktop'
+                        ? previewActiveSlots.length === 3
+                          ? 'grid grid-cols-3 gap-1.5'
+                          : previewActiveSlots.length === 2
+                            ? 'grid grid-cols-2 gap-1.5'
+                            : 'grid grid-cols-1 gap-1.5'
+                        : 'grid grid-cols-1 gap-1.5'
+                    }
+                  >
+                    {previewActiveSlots.map((item) => {
+                      const ytId = extractYouTubeId(item.videoUrl);
+                      return (
+                        <div key={item.slot} className={`w-full aspect-video rounded overflow-hidden bg-black relative border ${item.borderClass}`}>
+                          {ytId ? (
+                            <img
+                              src={item.posterUrl || `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`}
+                              alt={item.shortLabel}
+                              className="w-full h-full object-contain bg-black"
+                            />
+                          ) : item.videoUrl ? (
+                            <video
+                              key={item.videoUrl}
+                              src={item.videoUrl}
+                              poster={item.posterUrl || undefined}
+                              muted
+                              loop
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-contain bg-black pointer-events-none"
+                            />
+                          ) : (
+                            <img
+                              src={item.posterUrl}
+                              alt={item.shortLabel}
+                              className="w-full h-full object-contain bg-black"
+                            />
+                          )}
+                          <div className={`absolute top-1 left-1 bg-black/75 text-[9px] ${item.badgeClass} px-1 py-0.5 rounded font-mono`}>
+                            {item.shortLabel}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  {/* Preview Video 3 */}
-                  <div className="w-full aspect-video rounded overflow-hidden bg-black relative border border-emerald-500/30">
-                    {extractYouTubeId(video3Url) ? (
-                      <iframe
-                        src={`https://www.youtube-nocookie.com/embed/${extractYouTubeId(video3Url)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${extractYouTubeId(video3Url)}&playsinline=1`}
-                        className="w-full h-full object-cover pointer-events-none"
-                        title="V3"
-                      />
-                    ) : (
-                      <video
-                        key={video3Url}
-                        src={video3Url}
-                        poster={poster3Url}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        className="w-full h-full object-cover pointer-events-none"
-                      />
-                    )}
-                    <div className="absolute top-1 left-1 bg-black/70 text-[9px] text-emerald-300 px-1 py-0.5 rounded font-mono">
-                      V3: পাইপলাইন
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Status details */}
@@ -1202,24 +1189,24 @@ export const HomepageCmsTab: React.FC = () => {
                 <div className="flex justify-between">
                   <span>কভার ভিডিও স্ট্যাটাস:</span>
                   <span className={videoEnabled ? 'text-emerald-400 font-semibold' : 'text-amber-400 font-semibold'}>
-                    {videoEnabled ? 'Active (Auto-Play Muted Loop)' : 'Disabled'}
+                    {videoEnabled ? `Active (${previewActiveSlots.length} configured)` : 'Disabled'}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span>লেআউট মোড:</span>
-                  <span className="text-white font-medium">৩ কলাম (ডেস্কটপ) / ১ কলাম (মোবাইল)</span>
+                  <span className="text-white font-medium">{previewActiveSlots.length} কলাম (ডেস্কটপ) / ১ কলাম (মোবাইল)</span>
                 </div>
                 <div className="flex justify-between items-center text-[10px]">
-                  <span className="truncate max-w-[120px]">ভিডিও ১:</span>
-                  <span className="text-cyan-300 font-mono truncate max-w-[180px]">{video1Url.split('/').pop() || 'Set'}</span>
+                  <span className="truncate max-w-[120px]">স্লট ১:</span>
+                  <span className="text-cyan-300 font-mono truncate max-w-[180px]">{video1Url ? video1Url.split('/').pop() : (poster1Url ? 'Poster only' : 'Empty (omitted)')}</span>
                 </div>
                 <div className="flex justify-between items-center text-[10px]">
-                  <span className="truncate max-w-[120px]">ভিডিও ২:</span>
-                  <span className="text-blue-300 font-mono truncate max-w-[180px]">{video2Url.split('/').pop() || 'Set'}</span>
+                  <span className="truncate max-w-[120px]">স্লট ২:</span>
+                  <span className="text-blue-300 font-mono truncate max-w-[180px]">{video2Url ? video2Url.split('/').pop() : (poster2Url ? 'Poster only' : 'Empty (omitted)')}</span>
                 </div>
                 <div className="flex justify-between items-center text-[10px]">
-                  <span className="truncate max-w-[120px]">ভিডিও ৩:</span>
-                  <span className="text-emerald-300 font-mono truncate max-w-[180px]">{video3Url.split('/').pop() || 'Set'}</span>
+                  <span className="truncate max-w-[120px]">স্লট ৩:</span>
+                  <span className="text-emerald-300 font-mono truncate max-w-[180px]">{video3Url ? video3Url.split('/').pop() : (poster3Url ? 'Poster only' : 'Empty (omitted)')}</span>
                 </div>
               </div>
             </div>
@@ -1502,83 +1489,56 @@ export const HomepageCmsTab: React.FC = () => {
           </div>
 
           <div className="w-full bg-[#123047] p-3 sm:p-5 rounded-xl border border-slate-700">
-            <div className={previewDevice === 'desktop' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4' : 'max-w-md mx-auto grid grid-cols-1 gap-3'}>
-              
-              {/* Video 1 Card */}
-              <div className="w-full aspect-video rounded-xl overflow-hidden bg-black relative shadow-lg border border-cyan-500/40">
-                {extractYouTubeId(video1Url) ? (
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${extractYouTubeId(video1Url)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${extractYouTubeId(video1Url)}&playsinline=1`}
-                    className="w-full h-full object-cover"
-                    title="Preview Video 1"
-                  />
-                ) : (
-                  <video
-                    key={video1Url}
-                    src={video1Url}
-                    poster={poster1Url}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                )}
-                <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-sm px-2 py-0.5 rounded text-[10px] text-cyan-300 font-semibold border border-cyan-500/40">
-                  ১. ছাদের পানির ট্যাংক ক্লিনিং
-                </div>
+            {previewActiveSlots.length === 0 ? (
+              <div className="py-12 text-center text-sm text-slate-300">
+                কোনো কভার ভিডিও বা পোস্টার যুক্ত নেই। পাবলিক হোমপেজে কভার সেকশন প্রদর্শিত হবে না।
               </div>
-
-              {/* Video 2 Card */}
-              <div className="w-full aspect-video rounded-xl overflow-hidden bg-black relative shadow-lg border border-blue-500/40">
-                {extractYouTubeId(video2Url) ? (
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${extractYouTubeId(video2Url)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${extractYouTubeId(video2Url)}&playsinline=1`}
-                    className="w-full h-full object-cover"
-                    title="Preview Video 2"
-                  />
-                ) : (
-                  <video
-                    key={video2Url}
-                    src={video2Url}
-                    poster={poster2Url}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                )}
-                <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-sm px-2 py-0.5 rounded text-[10px] text-blue-300 font-semibold border border-blue-500/40">
-                  ২. আন্ডারগ্রাউন্ড রিজার্ভার ও স্লাজ উত্তোলন
-                </div>
+            ) : (
+              <div
+                className={
+                  previewDevice === 'desktop'
+                    ? previewActiveSlots.length === 3
+                      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4'
+                      : previewActiveSlots.length === 2
+                        ? 'grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4'
+                        : 'grid grid-cols-1 max-w-4xl mx-auto gap-3 sm:gap-4'
+                    : 'max-w-md mx-auto grid grid-cols-1 gap-3'
+                }
+              >
+                {previewActiveSlots.map((item) => {
+                  const ytId = extractYouTubeId(item.videoUrl);
+                  return (
+                    <div key={item.slot} className={`w-full aspect-video rounded-xl overflow-hidden bg-black relative shadow-lg border ${item.borderClass}`}>
+                      {ytId ? (
+                        <iframe
+                          src={`https://www.youtube-nocookie.com/embed/${ytId}?autoplay=0&mute=1&controls=1&rel=0`}
+                          className="w-full h-full object-contain bg-black"
+                          title={`Preview Video ${item.slot}`}
+                        />
+                      ) : item.videoUrl ? (
+                        <video
+                          key={item.videoUrl}
+                          src={item.videoUrl}
+                          poster={item.posterUrl || undefined}
+                          controls
+                          muted
+                          loop
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-contain bg-black"
+                        />
+                      ) : (
+                        <img
+                          src={item.posterUrl}
+                          alt={item.label}
+                          className="w-full h-full object-contain bg-black"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-
-              {/* Video 3 Card */}
-              <div className="w-full aspect-video rounded-xl overflow-hidden bg-black relative shadow-lg border border-emerald-500/40">
-                {extractYouTubeId(video3Url) ? (
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${extractYouTubeId(video3Url)}?autoplay=1&mute=1&controls=0&loop=1&playlist=${extractYouTubeId(video3Url)}&playsinline=1`}
-                    className="w-full h-full object-cover"
-                    title="Preview Video 3"
-                  />
-                ) : (
-                  <video
-                    key={video3Url}
-                    src={video3Url}
-                    poster={poster3Url}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                )}
-                <div className="absolute bottom-2 left-2 bg-black/75 backdrop-blur-sm px-2 py-0.5 rounded text-[10px] text-emerald-300 font-semibold border border-emerald-500/40">
-                  ৩. পানির পাইপলাইন ফ্লাশিং ও ওয়াশ
-                </div>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       )}

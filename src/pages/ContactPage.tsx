@@ -17,7 +17,7 @@ export const ContactPage: React.FC = () => {
   );
 
   return (
-    <main className="min-h-screen bg-transparent text-[#172B3A] py-8 px-4 sm:px-6 max-w-7xl mx-auto space-y-12">
+    <main className="min-h-screen bg-transparent text-[#172B3A] py-6 sm:py-8 px-4 sm:px-6 max-w-7xl mx-auto space-y-10 sm:space-y-12 overflow-x-clip">
       <SeoHead
         canonicalPath="/contact"
         canonicalUrl="https://sunvilozcleancare.com/contact"
@@ -28,13 +28,13 @@ export const ContactPage: React.FC = () => {
       />
       <Breadcrumbs items={[{ label: lang === 'bn' ? 'যোগাযোগ' : 'Contact Us', href: '/contact' }]} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-5 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
+        <div className="lg:col-span-5 space-y-6 min-w-0">
           <div>
             <span className="px-3 py-1 bg-[#E8F5F3] text-[#0D9488] border border-[#0D9488]/30 rounded-full text-xs font-bold inline-block">
               {lang === 'bn' ? 'গ্রাহক সহায়তা কেন্দ্র' : 'Customer Support'}
             </span>
-            <h1 className="text-3xl font-extrabold text-[#123047] mt-3">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#123047] mt-3 leading-tight">
               {lang === 'bn' ? 'আমাদের সাথে যোগাযোগ করুন' : 'Get in Touch With Our Team'}
             </h1>
             <p className="text-xs sm:text-sm text-[#64748B] mt-2 leading-relaxed">
@@ -48,16 +48,16 @@ export const ContactPage: React.FC = () => {
             <a
               href={`tel:${business.phone}`}
               onClick={() => trackPhoneClick({ source: 'contact_page_phone' })}
-              className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm hover:shadow-md"
+              className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#0D9488]"
             >
-              <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488]">
-                <Phone className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
+                <Phone className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[11px] text-[#64748B] block font-medium">
                   {lang === 'bn' ? 'সরাসরি হটলাইন কল (সকাল ৮টা – রাত ১০টা)' : 'Call Hotline (8:00 AM - 10:00 PM)'}
                 </span>
-                <span className="text-base font-bold text-[#123047] font-mono">{business.displayPhone || '09649-112288'}</span>
+                <span className="text-base font-bold text-[#123047] font-mono break-all">{business.displayPhone || '09649-112288'}</span>
               </div>
             </a>
 
@@ -66,38 +66,38 @@ export const ContactPage: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => trackWhatsAppClick({ source: 'contact_page_whatsapp' })}
-              className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#25D366] transition-all shadow-sm hover:shadow-md"
+              className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#25D366] transition-all shadow-sm hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#25D366]"
             >
-              <div className="p-2.5 rounded-xl bg-[#25D366]/15 text-[#25D366]">
-                <MessageCircle className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl bg-[#25D366]/15 text-[#25D366] shrink-0">
+                <MessageCircle className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[11px] text-[#64748B] block font-medium">
                   {lang === 'bn' ? 'WhatsApp-এ কোটেশন নিন' : 'Get WhatsApp Quotation'}
                 </span>
-                <span className="text-base font-bold text-[#25D366] font-mono">+880 1609-999612</span>
+                <span className="text-base font-bold text-[#25D366] font-mono break-all">+880 1609-999612</span>
               </div>
             </a>
 
             <div className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
-              <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488]">
-                <MapPin className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
+                <MapPin className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[11px] text-[#64748B] block font-medium">
                   {lang === 'bn' ? 'সার্ভিস অঞ্চলসমূহ' : 'Primary Service Regions'}
                 </span>
-                <span className="text-xs font-semibold text-[#123047]">
+                <span className="text-xs font-semibold text-[#123047] break-words">
                   {lang === 'bn' ? 'ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভার' : (business.address || 'Dhaka, Narayanganj, Gazipur & Savar')}
                 </span>
               </div>
             </div>
 
             <div className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
-              <div className="p-2.5 rounded-xl bg-[#F59E0B]/15 text-[#F59E0B]">
-                <Clock className="w-5 h-5" />
+              <div className="p-2.5 rounded-xl bg-[#F59E0B]/15 text-[#F59E0B] shrink-0">
+                <Clock className="w-5 h-5" aria-hidden="true" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <span className="text-[11px] text-[#64748B] block font-medium">Operating Hours</span>
                 <span className="text-xs font-semibold text-[#123047]">
                   {lang === 'bn' ? (business.operatingHoursBn || 'প্রতিদিন সকাল ৮:০০টা – রাত ১০:০০টা') : (business.operatingHours || 'Saturday - Friday: 8:00 AM - 10:00 PM')}
@@ -108,14 +108,14 @@ export const ContactPage: React.FC = () => {
             {business.email && (
               <a
                 href={`mailto:${business.email}`}
-                className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm"
+                className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm focus-visible:outline-2 focus-visible:outline-[#0D9488]"
               >
-                <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488]">
-                  <Mail className="w-5 h-5" />
+                <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
+                  <Mail className="w-5 h-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-[11px] text-[#64748B] block font-medium">Email Support</span>
-                  <span className="text-xs font-semibold text-[#123047]">{business.email}</span>
+                  <span className="text-xs font-semibold text-[#123047] break-all">{business.email}</span>
                 </div>
               </a>
             )}
@@ -133,9 +133,9 @@ export const ContactPage: React.FC = () => {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackGoogleMapsClick({ source: 'contact_gbp_maps' })}
-                      className="px-3 py-2 rounded-xl bg-[#123047] hover:bg-[#1b4363] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#123047] hover:bg-[#1b4363] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
-                      <MapPin className="w-3.5 h-3.5 text-[#38BDF8]" />
+                      <MapPin className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
                       <span>View Google Profile</span>
                     </a>
                   )}
@@ -145,7 +145,7 @@ export const ContactPage: React.FC = () => {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackGoogleReviewClick({ source: 'contact_gbp_reviews' })}
-                      className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <span>⭐ Write a Google Review</span>
                     </a>
@@ -156,8 +156,8 @@ export const ContactPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="lg:col-span-7">
-          <div className="bg-white border border-[#E2E8F0] rounded-3xl p-6 sm:p-8 shadow-md">
+        <div className="lg:col-span-7 min-w-0">
+          <div className="bg-white border border-[#E2E8F0] rounded-3xl p-4 sm:p-8 shadow-md">
             <h2 className="text-lg font-bold text-[#123047] mb-4">
               {lang === 'bn' ? 'সরাসরি কোটেশন রিকোয়েস্ট পাঠান' : 'Send Quick Booking Request'}
             </h2>

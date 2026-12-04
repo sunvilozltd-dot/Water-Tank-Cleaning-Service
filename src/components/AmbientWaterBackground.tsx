@@ -26,16 +26,16 @@ export const AmbientWaterBackground: React.FC = () => {
         }}
       />
 
-      {/* 2. Soft Ambient Aqua & Water Blue Glimmers */}
+      {/* 2. Soft Ambient Aqua & Water Blue Glimmers (Desktop/tablet only; phones use lightweight static gradient above) */}
       <div 
-        className={`absolute top-[8%] -left-32 w-[550px] h-[550px] rounded-full blur-[140px] opacity-25 ${reducedMotion ? '' : 'animate-water-glow'}`}
+        className={`hidden md:block absolute top-[8%] -left-32 w-[550px] h-[550px] rounded-full blur-[140px] opacity-25 ${reducedMotion ? '' : 'animate-water-glow'}`}
         style={{
           background: 'radial-gradient(circle, #38BDF8 0%, #E0F2FE 50%, transparent 75%)'
         }}
       />
 
       <div 
-        className={`absolute top-[45%] -right-32 w-[600px] h-[600px] rounded-full blur-[160px] opacity-20 ${reducedMotion ? '' : 'animate-water-glow'}`}
+        className={`hidden md:block absolute top-[45%] -right-32 w-[600px] h-[600px] rounded-full blur-[160px] opacity-20 ${reducedMotion ? '' : 'animate-water-glow'}`}
         style={{
           background: 'radial-gradient(circle, #0D9488 0%, #CCFBF1 50%, transparent 75%)',
           animationDelay: '-4s'
@@ -43,16 +43,16 @@ export const AmbientWaterBackground: React.FC = () => {
       />
 
       <div 
-        className={`absolute top-[80%] left-1/3 w-[550px] h-[550px] rounded-full blur-[150px] opacity-20 ${reducedMotion ? '' : 'animate-water-glow'}`}
+        className={`hidden md:block absolute top-[80%] left-1/3 w-[550px] h-[550px] rounded-full blur-[150px] opacity-20 ${reducedMotion ? '' : 'animate-water-glow'}`}
         style={{
           background: 'radial-gradient(circle, #38BDF8 0%, #E8F5F3 50%, transparent 75%)',
           animationDelay: '-8s'
         }}
       />
 
-      {/* 3. Subtle Caustic Refraction Lines */}
+      {/* 3. Subtle Caustic Refraction Lines (Desktop/tablet only) */}
       <svg 
-        className="absolute inset-0 w-full h-full opacity-[0.025]"
+        className="hidden md:block absolute inset-0 w-full h-full opacity-[0.025]"
         xmlns="http://www.w3.org/2000/svg"
         preserveAspectRatio="none"
       >

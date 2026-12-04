@@ -29,6 +29,8 @@ export interface SeoProps {
   articleSchema?: {
     headline: string;
     description: string;
+    inLanguage?: string;
+    authorName?: string;
     datePublished?: string;
     dateModified?: string;
     image?: string;
@@ -41,6 +43,7 @@ export interface SeoProps {
 export const formatSeoTitle = formatCanonicalSeoTitle;
 
 const OFFICIAL_LOGO_URL = 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/branding/sunviloz-logo-official.png';
+const APPROVED_DEFAULT_OG_IMAGE = 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg';
 
 export const SeoHead: React.FC<SeoProps> = ({
   title,
@@ -87,7 +90,7 @@ export const SeoHead: React.FC<SeoProps> = ({
 
   const socialImage =
     sanitizeHttpsUrl(resolvedMeta.ogImage) ||
-    OFFICIAL_LOGO_URL;
+    APPROVED_DEFAULT_OG_IMAGE;
 
   const socialImageAlt =
     resolvedMeta.ogImageAlt ||
@@ -272,10 +275,11 @@ export const SeoHead: React.FC<SeoProps> = ({
         '@type': 'BlogPosting',
         headline: articleSchema.headline,
         description: articleSchema.description,
+        inLanguage: articleSchema.inLanguage || 'bn-BD',
         image: [articleImage],
         author: {
           '@type': 'Organization',
-          name: 'SUNVILOZ CLEAN CARE',
+          name: articleSchema.authorName || 'SUNVILOZ CLEAN CARE',
           url: baseOrigin
         },
         publisher: {

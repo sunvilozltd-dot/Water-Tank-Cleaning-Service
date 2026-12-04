@@ -77,6 +77,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
   const [gbpVerified, setGbpVerified] = useState(Boolean(business.gbpVerified));
   const [googleBusinessProfileUrl, setGoogleBusinessProfileUrl] = useState(business.googleBusinessProfileUrl || '');
   const [googleReviewsUrl, setGoogleReviewsUrl] = useState(business.googleReviewsUrl || '');
+  const [googleWriteReviewUrl, setGoogleWriteReviewUrl] = useState(business.googleWriteReviewUrl || '');
   const [googleMapsDirectionsUrl, setGoogleMapsDirectionsUrl] = useState(business.googleMapsDirectionsUrl || '');
 
   // Search Engine Verification
@@ -142,6 +143,20 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
     loadTechnicalData();
   }, []);
 
+  useEffect(() => {
+    setGbpVerified(Boolean(business.gbpVerified));
+    setGoogleBusinessProfileUrl(business.googleBusinessProfileUrl || '');
+    setGoogleReviewsUrl(business.googleReviewsUrl || '');
+    setGoogleWriteReviewUrl(business.googleWriteReviewUrl || '');
+    setGoogleMapsDirectionsUrl(business.googleMapsDirectionsUrl || '');
+  }, [
+    business.gbpVerified,
+    business.googleBusinessProfileUrl,
+    business.googleReviewsUrl,
+    business.googleWriteReviewUrl,
+    business.googleMapsDirectionsUrl
+  ]);
+
   const currentOverride: PageSeoOverride = pageSeoOverrides[selectedRoute] || {};
 
   const updateRouteOverride = (field: keyof PageSeoOverride, value: string | boolean) => {
@@ -173,6 +188,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
           gbpVerified,
           googleBusinessProfileUrl: googleBusinessProfileUrl.trim(),
           googleReviewsUrl: googleReviewsUrl.trim(),
+          googleWriteReviewUrl: googleWriteReviewUrl.trim(),
           googleMapsDirectionsUrl: googleMapsDirectionsUrl.trim(),
           googleSiteVerification: cleanGsc,
           bingSiteVerification: cleanBing
@@ -539,26 +555,39 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
           <div>
             <label className="block text-xs text-slate-400 mb-1">Google Business Profile URL</label>
             <input
               type="url"
               value={googleBusinessProfileUrl}
               onChange={(e) => setGoogleBusinessProfileUrl(e.target.value)}
-              placeholder="https://maps.google.com/?cid=..."
+              placeholder="https://www.google.com/maps/place/..."
               className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs font-mono"
             />
           </div>
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Google Reviews URL</label>
+            <label className="block text-xs text-slate-400 mb-1">Google Reviews URL (রিভিউ দেখার লিংক)</label>
             <input
               type="url"
               value={googleReviewsUrl}
               onChange={(e) => setGoogleReviewsUrl(e.target.value)}
-              placeholder="https://g.page/r/.../review"
+              placeholder="https://www.google.com/maps/place/... (Reviews tab)"
               className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs font-mono"
             />
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Google Write Review URL (সরাসরি রিভিউ লেখার লিংক)</label>
+            <input
+              type="url"
+              value={googleWriteReviewUrl}
+              onChange={(e) => setGoogleWriteReviewUrl(e.target.value)}
+              placeholder="https://g.page/r/.../review বা https://search.google.com/local/writereview?placeid=..."
+              className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-white text-xs font-mono"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              ফাঁকা রাখলে হোমপেজের দ্বিতীয় বাটনটি স্পষ্ট লেবেলসহ Google Business Profile-এ নিয়ে যাবে।
+            </p>
           </div>
           <div>
             <label className="block text-xs text-slate-400 mb-1">Google Maps Directions URL</label>

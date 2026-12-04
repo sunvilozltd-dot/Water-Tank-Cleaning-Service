@@ -10,24 +10,28 @@ import { useServices } from '../utils/servicesStore';
 import { trackWhatsAppClick, trackEvent } from '../utils/tracking';
 import { OptimizedImage } from './OptimizedImage';
 import { isDemoOrStockUrl } from '../services/imageSyncService';
+import { buildWhatsAppDirectUrl } from '../utils/whatsapp';
+import { stripHtmlToPlainText } from '../utils/htmlSanitizer';
 
 interface PopularServicesSectionProps {
   onOpenQuoteModal: (serviceName?: string) => void;
   onNavigate?: (path: string) => void;
+  headingAs?: 'h1' | 'h2';
 }
 
 export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
   onOpenQuoteModal,
-  onNavigate
+  onNavigate,
+  headingAs = 'h2'
 }) => {
+  const HeadingTag = headingAs;
   const { lang } = useLanguage();
   const { business, images } = useSiteConfig();
   const { homepageServices } = useServices();
 
   const getWhatsAppUrl = (serviceName: string) => {
-    const rawNumber = (business.whatsappNumber || '8801609999612').replace(/[^0-9]/g, '');
     const message = `আসসালামু আলাইকুম। আমি ${serviceName} নিতে আগ্রহী। আমার এলাকা: ঢাকা। অনুগ্রহ করে সার্ভিসের মূল্য ও বুকিং প্রক্রিয়া জানাবেন।`;
-    return `https://wa.me/${rawNumber}?text=${encodeURIComponent(message)}`;
+    return buildWhatsAppDirectUrl(business.whatsappNumber, message);
   };
 
   const handleBooking = (serviceName: string) => {
@@ -68,23 +72,22 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
     <section 
       id="popular-services" 
       aria-labelledby="popular-services-heading"
-      className="py-14 sm:py-20 bg-[#F5FAFC] border-b border-[#E2E8F0] relative overflow-hidden"
+      className="py-12 sm:py-16 lg:py-20 bg-[#F5FAFC] border-b border-[#E2E8F0] relative overflow-x-clip"
     >
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Section Heading */}
-        <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-[#0D9488] uppercase mb-2.5 bg-[#E8F5F3] px-3.5 py-1 rounded-full border border-[#0D9488]/30">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488] animate-pulse" aria-hidden="true" />
+        <div className="text-center max-w-3xl mx-auto mb-9 sm:mb-14">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#0D9488] uppercase mb-2.5 bg-[#E8F5F3] px-3.5 py-1 rounded-full border border-[#0D9488]/30">
             <span>{lang === 'bn' ? 'আমাদের সক্রিয় বিশেষায়িত সেবাসমূহ' : 'Our Specialized Services'}</span>
           </div>
           
-          <h2 
+          <HeadingTag 
             id="popular-services-heading" 
-            className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight"
+            className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight leading-snug"
           >
             {lang === 'bn' ? 'পেশাদার পানির ট্যাংক ও পাইপলাইন ক্লিনিং' : 'Professional Water Tank & Pipeline Cleaning'}
-          </h2>
+          </HeadingTag>
           
           <div className="w-20 h-1 bg-gradient-to-r from-transparent via-[#0D9488] to-transparent mx-auto my-3.5 rounded-full" />
           
@@ -96,14 +99,31 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
         </div>
 
         {/* Dynamic Responsive Grid: 3 columns on desktop, 1 or 2 on tablet/mobile */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 items-stretch">
-          {displayedPopular.map((service, index) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7 items-stretch">
+          {displayedPopular.map((service) => {
             const title = lang === 'bn' ? (service.titleBn || service.title) : service.title;
-            const titleEn = service.title;
+            const secondaryTitle = lang === 'bn' ? service.title : service.titleBn;
 
             const isSlugUnderground = service.slug.includes('underground') || service.id.includes('underground');
             const isSlugPipeline = service.slug.includes('pipeline') || service.id.includes('pipeline');
-            const isSlugOverhead = service.slug.includes('overhead') || service.id.includes('overhead');
+
+            const rawShortDesc =
+              lang === 'bn'
+                ? (service.shortDescBn || service.shortDesc || '')
+                : (service.shortDesc || service.shortDescBn || '');
+            const cleanShortDesc = stripHtmlToPlainText(rawShortDesc).trim() || (
+              isSlugUnderground
+                ? (lang === 'bn'
+                  ? 'আন্ডারগ্রাউন্ড রিজার্ভ ট্যাংকের কাদা, আয়রন ও জীবাণু আধুনিক মেশিনে নিরাপদে পরিষ্কার।'
+                  : 'Deep sludge extraction, high-pressure scrubbing, and hygienic sanitization for underground reserve tanks.')
+                : isSlugPipeline
+                  ? (lang === 'bn'
+                    ? 'জ্যাম হয়ে যাওয়া পানির লাইন ও পাইপের আয়রন, মরিচা ও দুর্গন্ধ দূর করার পেশাদার সেবা।'
+                    : 'Professional water pipeline descaling and flushing to clear iron buildup, odor, and low water pressure.')
+                  : (lang === 'bn'
+                    ? 'ছাদের প্লাস্টিক ও কংক্রিট ওভারহেড ট্যাংক হাই-প্রেসার ওয়াশ ও নিরাপদ জীবাণুমুক্তকরণ।'
+                    : 'High-pressure washing and safe sanitization for rooftop plastic and concrete overhead water tanks.')
+            );
 
             // Check for intentional removal: if an image is explicitly empty string, respect removal
             const isExplicitlyRemoved = service.image === '' || service.featured_image === '';
@@ -144,7 +164,7 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                     e.preventDefault();
                     handleNavigateDetail(service.slug);
                   }}
-                  className="block"
+                  className="block focus-visible:outline-2 focus-visible:outline-[#0D9488]"
                 >
                   {/* Service Image matching full width of card box */}
                   <div className="relative w-full aspect-[16/10] sm:aspect-video overflow-hidden bg-[#F5FAFC]">
@@ -154,37 +174,31 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                       width={640}
                       height={400}
                       aspectRatio="16/10"
+                      sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
                       priority={false}
                       className="w-full h-full object-cover group-hover:scale-104 transition-transform duration-500"
                     />
                   </div>
 
-                  {/* Service Titles */}
-                  <div className="p-5 sm:p-6 pb-2 space-y-1.5">
+                  {/* Service Name & Short Description */}
+                  <div className="p-4 sm:p-6 pb-2 space-y-2">
                     <h3 className="text-lg sm:text-xl font-bold text-[#123047] group-hover:text-[#0D9488] transition-colors leading-snug">
-                      {titleEn}
+                      {title}
                     </h3>
-                    {service.titleBn && (
-                      <p className="text-sm font-semibold text-[#0D9488]">
-                        {service.titleBn}
+                    {secondaryTitle && secondaryTitle !== title && (
+                      <p className="text-xs font-semibold text-[#0D9488] leading-snug">
+                        {secondaryTitle}
                       </p>
                     )}
+                    <p className="text-xs sm:text-sm text-[#475569] leading-relaxed line-clamp-2">
+                      {cleanShortDesc}
+                    </p>
                   </div>
                 </a>
 
                 {/* CTAs */}
-                <div className="p-5 sm:p-6 pt-2 mt-auto">
-                  <div className="pt-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                    {/* Primary Booking / Quote CTA: Fresh Teal #0D9488 */}
-                    <button
-                      type="button"
-                      onClick={() => handleBooking(title)}
-                      className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] active:scale-95 text-white font-bold text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <CalendarCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{lang === 'bn' ? 'কোটেশন নিন' : 'Get Quote'}</span>
-                    </button>
-
+                <div className="p-4 sm:p-6 pt-2 mt-auto">
+                  <div className="pt-3.5 border-t border-[#E2E8F0] grid grid-cols-[1fr_auto] sm:flex sm:flex-row items-stretch sm:items-center gap-2">
                     {/* Details Link */}
                     <a
                       href={`/services/${service.slug}`}
@@ -194,10 +208,10 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                         e.preventDefault();
                         handleNavigateDetail(service.slug);
                       }}
-                      className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F5FAFC] hover:bg-[#E8F5F3] text-[#123047] border border-[#E2E8F0] font-semibold text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F5FAFC] hover:bg-[#E8F5F3] text-[#123047] border border-[#E2E8F0] font-semibold text-xs transition-colors flex items-center justify-center gap-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D9488]"
                     >
                       <span>{lang === 'bn' ? 'বিস্তারিত দেখুন' : 'View Details'}</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </a>
 
                     {/* WhatsApp button: #25D366 */}
@@ -205,13 +219,23 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                       href={getWhatsAppUrl(title)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      onClick={() => trackWhatsAppClick(`Card - ${service.title}`)}
-                      className="min-h-[42px] px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-white flex items-center justify-center transition-all shadow-xs shrink-0 cursor-pointer"
+                      onClick={() => trackWhatsAppClick({ source: 'service_card', service: service.title })}
+                      className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-white flex items-center justify-center transition-all shadow-xs shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#25D366]"
                       title="WhatsApp"
                       aria-label={`WhatsApp for ${title}`}
                     >
-                      <MessageCircle className="w-4 h-4" />
+                      <MessageCircle className="w-4 h-4" aria-hidden="true" />
                     </a>
+
+                    {/* Primary Booking / Quote CTA: Fresh Teal #0D9488 */}
+                    <button
+                      type="button"
+                      onClick={() => handleBooking(title)}
+                      className="col-span-2 sm:col-span-1 sm:flex-1 sm:order-first min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] active:scale-[0.98] text-white font-bold text-xs tracking-wide shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                    >
+                      <CalendarCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{lang === 'bn' ? 'কোটেশন নিন' : 'Get Quote'}</span>
+                    </button>
                   </div>
                 </div>
               </article>
@@ -220,7 +244,7 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
         </div>
 
         {/* Descriptive Internal Links to Service Hub Pages */}
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-8 sm:mt-10 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3">
           <a
             href="/services/water-tank-cleaning"
             onClick={(e) => {
@@ -228,10 +252,10 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
               e.preventDefault();
               handleNavigateDetail('water-tank-cleaning');
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#E8F5F3] text-[#123047] hover:text-[#0F766E] border border-[#CBD5E1] text-xs sm:text-sm font-bold transition-colors"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-[#E8F5F3] text-[#123047] hover:text-[#0F766E] border border-[#CBD5E1] text-xs sm:text-sm font-bold text-center transition-colors focus-visible:outline-2 focus-visible:outline-[#0D9488]"
           >
             <span>{lang === 'bn' ? 'সম্পূর্ণ পানির ট্যাংক পরিষ্কার সার্ভিস গাইড' : 'Complete Water Tank Cleaning Service Guide'}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </a>
           <a
             href="/services"
@@ -246,10 +270,10 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
                 window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#123047] hover:bg-[#0f2638] text-white text-xs sm:text-sm font-bold transition-colors"
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#123047] hover:bg-[#0f2638] text-white text-xs sm:text-sm font-bold text-center transition-colors focus-visible:outline-2 focus-visible:outline-[#123047]"
           >
             <span>{lang === 'bn' ? 'সকল পরিষ্কার সার্ভিস দেখুন' : 'Explore All Cleaning Services'}</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </a>
         </div>
       </div>

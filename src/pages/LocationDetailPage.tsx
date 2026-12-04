@@ -17,7 +17,6 @@ import {
 import { PROBLEM_QA_ITEMS } from '../data/problemQaData';
 import { sanitizeRichHtml, stripHtmlToPlainText } from '../utils/htmlSanitizer';
 import { useLanguage } from '../context/LanguageContext';
-import { useAdminAuth } from '../context/AdminAuthContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { SITE_DOMAIN } from '../config/siteDomain';
 import { trackEvent, trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
@@ -76,13 +75,42 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
 }) => {
   const { lang } = useLanguage();
   const { business } = useSiteConfig();
-  const { isAuthenticated: isAdminAuthenticated } = useAdminAuth();
 
   const isPreviewQuery =
     typeof window !== 'undefined' &&
     Boolean(window.location?.search) &&
     new URLSearchParams(window.location.search).get('preview') === '1';
-  const allowDraftPreview = Boolean(isPreviewQuery && isAdminAuthenticated);
+
+  const [isPreviewAdminVerified, setIsPreviewAdminVerified] = useState(false);
+
+  useEffect(() => {
+    if (!isPreviewQuery || !isSupabaseConfigured()) {
+      setIsPreviewAdminVerified(false);
+      return;
+    }
+    let active = true;
+    Promise.all([
+      import('../utils/supabaseClient'),
+      import('../services/adminUserService')
+    ])
+      .then(async ([{ supabase }, { fetchAdminProfile }]) => {
+        const { data } = await supabase.auth.getSession();
+        const sessionUser = data.session?.user;
+        if (!sessionUser || !active) return;
+        const profile = await fetchAdminProfile(sessionUser.id, sessionUser.email);
+        if (active && profile) {
+          setIsPreviewAdminVerified(true);
+        }
+      })
+      .catch(() => {
+        if (active) setIsPreviewAdminVerified(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isPreviewQuery]);
+
+  const allowDraftPreview = Boolean(isPreviewQuery && isPreviewAdminVerified);
 
   const initialSnapshot = !allowDraftPreview ? readSnapshotZonesAndAreas() : null;
   const initialBundle =

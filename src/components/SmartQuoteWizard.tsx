@@ -66,6 +66,7 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
   const [ownershipToken, setOwnershipToken] = useState<string | null>(() => existingDraft?.ownershipToken || null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const isSubmittingRef = useRef<boolean>(false);
+  const idempotencyKeyRef = useRef<string>(existingDraft?.idempotencyKey || generateIdempotencyKey());
   const [hasStarted, setHasStarted] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [nameError, setNameError] = useState<string>('');
@@ -195,6 +196,7 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
 
   // STEP 1 HANDLER: Collect Customer Name & Mobile Number (First-Step Lead Capture)
   const handleStep1Submit = async () => {
+    if (isSubmittingRef.current) return;
     markStarted();
     setNameError('');
     setPhoneError('');
@@ -221,10 +223,12 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
     const effectiveName = trimmedName || 'Website Visitor';
 
     // Save lead IMMEDIATELY as Incomplete Lead so drop-offs can be followed up by admin!
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
       const draft = getLeadDraft();
-      const effectiveIdemKey = draft?.idempotencyKey || generateIdempotencyKey();
+      const effectiveIdemKey = draft?.idempotencyKey || idempotencyKeyRef.current;
+      idempotencyKeyRef.current = effectiveIdemKey;
       const partialLead = await saveOrUpdatePartialLead(capturedLeadId, {
         name: effectiveName,
         phone: normalized,
@@ -250,13 +254,14 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
           idempotencyKey: (partialLead as any).idempotencyKey || effectiveIdemKey
         });
       }
-      trackFormStepCompleted(1, 'contact_captured', { source: sourceContext, phone: normalized });
+      trackFormStepCompleted(1, 'contact_captured', { source: sourceContext });
       setStep(2);
     } catch (err) {
       console.warn('Non-blocking lead capture warning:', err);
       setStep(2);
     } finally {
       setIsSubmitting(false);
+      isSubmittingRef.current = false;
     }
   };
 
@@ -465,6 +470,8 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
         numberOfTanks: tankType === 'both' ? 2 : 1,
         floors: showBuildingInfo ? getEffectiveFloors() : undefined,
         flats: showBuildingInfo ? getEffectiveFlats() : undefined,
+        calculatedEstimate: typeof (estimateResult as any)?.estimatedPrice === 'number' ? (estimateResult as any).estimatedPrice : undefined,
+        idempotencyKey: getLeadDraft()?.idempotencyKey || idempotencyKeyRef.current,
         additionalPipelineCleaning: pipelineCleaning,
         additionalAmc: annualContract,
         capacityUnknown: isOverheadUnknown || isUndergroundUnknown,
@@ -493,8 +500,8 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
         setIsCloudSynced(false);
         setErrorMsg(
           lang === 'bn'
-            ? 'সার্ভারে রিকোয়েস্ট সংরক্ষণ করা যায়নি। অনুগ্রহ করে নিচের "পুনরায় চেষ্টা করুন" বাটনে ক্লিক করুন অথবা সরাসরি WhatsApp-এ কোটেশন নিন।'
-            : 'Could not sync your request to the server. Please retry or send your details directly on WhatsApp.'
+            ? 'সার্ভারে রিকোয়েস্ট সংরক্ষণ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন অথবা সরাসরি WhatsApp বা কল করে কোটেশন নিন।'
+            : 'Could not sync your request to the server. Please retry or send your details directly on WhatsApp / Call.'
         );
         return;
       }
@@ -502,8 +509,15 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
       setConfirmedLeadNumber(leadNum);
       setIsCloudSynced(true);
       clearLeadDraft();
+      idempotencyKeyRef.current = generateIdempotencyKey();
 
-      trackLeadSaved(leadNum, { phone: normalizedPhone, leadNum, source: sourceContext, service: fullLeadPayload.serviceType, area: fullLeadPayload.area });
+      trackLeadSaved(leadNum, {
+        leadNum,
+        source: sourceContext,
+        serviceType: fullLeadPayload.serviceType,
+        tankType: fullLeadPayload.tankType,
+        area: fullLeadPayload.area
+      });
 
       // Transition to Success Screen
       setStep(6);
@@ -548,13 +562,13 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
       {/* Step Progress Indicator (Steps 1 to 5) */}
       {step <= 5 && (
         <div className="mb-6 sm:mb-8 border-b border-[#E2E8F0] pb-5">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#64748B] mb-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#64748B] mb-2.5">
             <span className="flex items-center gap-1.5 font-bold text-[#123047]">
-              <span className="w-2 h-2 rounded-full bg-[#0D9488] animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[#0D9488]" aria-hidden="true" />
               <span>{lang === 'bn' ? `ধাপ 0${step} / 05` : `Step ${step} of 5`}</span>
             </span>
-            <span className="text-[11px] text-[#0D9488] font-bold font-mono">
-              {step === 1 && (lang === 'bn' ? '১. নাম ও মোবাইল নম্বর' : '1. Name & Mobile')}
+            <span className="text-[11px] text-[#0D9488] font-bold font-mono truncate">
+              {step === 1 && (lang === 'bn' ? '১. মোবাইল ও নাম' : '1. Mobile & Name')}
               {step === 2 && (lang === 'bn' ? '২. ট্যাংকের ধরন' : '2. Tank Selection')}
               {step === 3 && (lang === 'bn' ? '৩. ধারণক্ষমতা ও বিবরণ' : '3. Capacity Details')}
               {step === 4 && (lang === 'bn' ? '৪. এলাকা ও ঠিকানা' : '4. Location & Address')}
@@ -574,9 +588,31 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
 
       {/* Global Error Alert Box */}
       {errorMsg && (
-        <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm flex items-center gap-2.5 animate-fadeIn" role="alert">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
-          <span>{errorMsg}</span>
+        <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm space-y-2.5 animate-fadeIn" role="alert">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+          <div className="flex flex-wrap gap-2 pl-0 sm:pl-6">
+            <a
+              href={whatsappUrl || `https://wa.me/${(business.whatsappNumber || '8801609999612').replace(/\D/g, '')}?text=${encodeURIComponent(buildWhatsAppMessage())}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => trackWhatsAppClick({ source: 'wizard_error_fallback' })}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#25D366] text-white font-bold text-xs inline-flex items-center gap-1.5"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{lang === 'bn' ? 'WhatsApp-এ কোটেশন নিন' : 'Send via WhatsApp'}</span>
+            </a>
+            <a
+              href={`tel:${business.phone}`}
+              onClick={() => trackPhoneClick({ source: 'wizard_error_fallback' })}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#123047] text-white font-bold text-xs inline-flex items-center gap-1.5"
+            >
+              <Phone className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+              <span>{lang === 'bn' ? `কল করুন (${business.displayPhone})` : `Call ${business.displayPhone}`}</span>
+            </a>
+          </div>
         </div>
       )}
 
@@ -606,43 +642,24 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
           </div>
 
           <div className="space-y-4 pt-1">
-            {/* Customer Name (Optional) */}
-            <div>
-              <label className="text-xs font-semibold text-[#172B3A] block mb-1.5">
-                {lang === 'bn' ? 'আপনার নাম (ঐচ্ছিক)' : 'Your Name (Optional)'}
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-[#0D9488] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => {
-                    setCustomerName(e.target.value);
-                    if (nameError) setNameError('');
-                  }}
-                  placeholder={lang === 'bn' ? 'উদা: মোঃ আরিফুল ইসলাম (ঐচ্ছিক)' : 'e.g. Md. Ariful Islam (Optional)'}
-                  className="w-full pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E2E8F0] focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/10 text-[#172B3A] text-sm focus:outline-none transition-colors"
-                  autoFocus
-                />
-              </div>
-            </div>
-
-            {/* Mobile Number */}
+            {/* Mobile Number FIRST */}
             <div>
               <label className="text-xs font-semibold text-[#172B3A] block mb-1.5">
                 {lang === 'bn' ? 'মোবাইল নম্বর (১১ ডিজিট) *' : 'Mobile Number (11 Digits) *'}
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-[#0D9488] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Phone className="w-4 h-4 text-[#0D9488] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                 <input
                   type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={customerPhone}
                   onChange={(e) => {
                     setCustomerPhone(e.target.value);
                     if (phoneError) setPhoneError('');
                   }}
-                  placeholder="01XXXXXXXXX বা +8801XXXXXXXXX"
-                  className={`w-full pl-10 pr-4 py-3 rounded-xl bg-white border text-[#172B3A] text-sm focus:outline-none transition-colors ${
+                  placeholder="01XXXXXXXXX"
+                  className={`w-full min-h-[46px] pl-10 pr-4 py-3 rounded-xl bg-white border text-[#172B3A] text-sm font-mono focus:outline-none transition-colors ${
                     phoneError 
                       ? 'border-red-400 focus:border-red-500' 
                       : 'border-[#E2E8F0] focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/10'
@@ -650,8 +667,8 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
                 />
               </div>
               {phoneError ? (
-                <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
-                  <AlertCircle className="w-3 h-3 shrink-0" />
+                <p className="text-xs text-red-600 mt-1 flex items-center gap-1" role="alert">
+                  <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span>{phoneError}</span>
                 </p>
               ) : (
@@ -662,15 +679,56 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
                 </p>
               )}
             </div>
+
+            {/* Customer Name (Optional) */}
+            <div>
+              <label className="text-xs font-semibold text-[#172B3A] block mb-1.5">
+                {lang === 'bn' ? 'আপনার নাম (ঐচ্ছিক)' : 'Your Name (Optional)'}
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-[#0D9488] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  type="text"
+                  autoComplete="name"
+                  value={customerName}
+                  onChange={(e) => {
+                    setCustomerName(e.target.value);
+                    if (nameError) setNameError('');
+                  }}
+                  placeholder={lang === 'bn' ? 'উদা: মোঃ আরিফুল ইসলাম (ঐচ্ছিক)' : 'e.g. Md. Ariful Islam (Optional)'}
+                  className="w-full min-h-[46px] pl-10 pr-4 py-3 rounded-xl bg-white border border-[#E2E8F0] focus:border-[#0D9488] focus:ring-2 focus:ring-[#0D9488]/10 text-[#172B3A] text-sm focus:outline-none transition-colors"
+                />
+              </div>
+            </div>
           </div>
 
-          {/* Privacy & Trust assurance pill */}
-          <div className="p-3 bg-[#F5FAFC] border border-[#E2E8F0] rounded-xl flex items-center gap-2.5 text-xs text-[#64748B]">
-            <Lock className="w-4 h-4 text-[#0D9488] shrink-0" />
-            <span>
-              {lang === 'bn'
-                ? 'আপনার তথ্যের সম্পূর্ণ গোপনীয়তা বজায় রাখা হয়। কোনো অযাচিত কল দেওয়া হবে না।'
-                : 'Your contact details are kept strictly confidential. Zero spam calls.'}
+          {/* Privacy & Trust assurance note with Privacy Policy link */}
+          <div className="p-3 bg-[#F5FAFC] border border-[#E2E8F0] rounded-xl flex items-start gap-2.5 text-xs text-[#64748B]">
+            <Lock className="w-4 h-4 text-[#0D9488] shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="leading-relaxed">
+              {lang === 'bn' ? (
+                <>
+                  আপনার তথ্যের সম্পূর্ণ গোপনীয়তা বজায় রাখা হয় এবং কোনো অযাচিত কল দেওয়া হবে না। বিস্তারিত জানতে আমাদের{' '}
+                  <a
+                    href="/privacy-policy"
+                    className="text-[#0D9488] font-bold underline hover:text-[#0F766E] transition-colors"
+                  >
+                    গোপনীয়তা নীতি (Privacy Policy)
+                  </a>{' '}
+                  দেখুন।
+                </>
+              ) : (
+                <>
+                  Your contact details are kept strictly confidential with zero spam calls. Read our{' '}
+                  <a
+                    href="/privacy-policy"
+                    className="text-[#0D9488] font-bold underline hover:text-[#0F766E] transition-colors"
+                  >
+                    Privacy Policy
+                  </a>
+                  .
+                </>
+              )}
             </span>
           </div>
 

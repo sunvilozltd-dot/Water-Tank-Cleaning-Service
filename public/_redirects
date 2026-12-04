@@ -4,19 +4,24 @@
 # ==============================================================================
 
 # 1. Canonical 301 Permanent Redirects for Clean URLs and Legacy Paths
-/water-tank-cleaning-service        /services/water-tank-cleaning            301
-/pipeline-cleaning-service          /services/pipeline-cleaning              301
-/services/pipe-line-cleaning        /services/pipeline-cleaning              301
-/services/underground-tank-cleaning /services/underground-water-tank-cleaning 301
-/areas                              /service-areas                           301
-/areas/                             /service-areas                           301
-/projects                           /portfolio                               301
-/projects/                          /portfolio                               301
-/terms-and-conditions               /terms                                   301
-/services-faq                       /faq                                     301
-/services-faq/                      /faq                                     301
-/pricing                            /get-quote                               301
-/pricing/                           /get-quote                               301
+/water-tank-cleaning-service                       /services/water-tank-cleaning            301
+/pipeline-cleaning-service                         /services/pipeline-cleaning              301
+/services/water-pipeline-cleaning                  /services/pipeline-cleaning              301
+/services/pipe-line-cleaning                       /services/pipeline-cleaning              301
+/services/underground-tank-cleaning                /services/underground-water-tank-cleaning 301
+/services/overhead-water-tank-cleaning             /services/overhead-tank-cleaning         301
+/services/both-water-tank-cleaning                 /services/water-tank-cleaning            301
+/services/both-water-tank-cleaning-with-pipeline   /services/water-tank-cleaning            301
+/services/water-pipeline-cleaning-both-water-tank  /services/pipeline-cleaning              301
+/areas                                             /service-areas                           301
+/areas/                                            /service-areas                           301
+/projects                                          /portfolio                               301
+/projects/                                         /portfolio                               301
+/terms-and-conditions                              /terms                                   301
+/services-faq                                      /faq                                     301
+/services-faq/                                     /faq                                     301
+/pricing                                           /get-quote                               301
+/pricing/                                          /get-quote                               301
 
 # 2. SPA Fallback: Route all client-side navigation to /index.html with HTTP 200
 # Ensures deep links (e.g., /services/*, /admin, /service-areas/*, /contact) resolve directly without 404

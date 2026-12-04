@@ -91,7 +91,8 @@ export interface QuoteFormData {
   callbackPreference?: 'phone' | 'whatsapp' | 'any';
   message?: string;
   notes?: string;
-  estimatedPrice?: string;
+  estimatedPrice?: string | number;
+  calculatedEstimate?: number;
   propertyType?: 'Residential' | 'Commercial' | 'Apartment Building' | 'Other';
   floors?: string;
   flats?: string;

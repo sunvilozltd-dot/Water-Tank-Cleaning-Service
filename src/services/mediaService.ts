@@ -3,6 +3,9 @@ import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
 import { safeSetItem, safeGetItem } from '../utils/safeLocalStorage';
 import { compressImageFile } from '../utils/imageCompressor';
 import { idbSetBlob, idbGetBlob } from '../utils/indexedDbStorage';
+import { extractYouTubeId } from '../utils/youtube';
+
+export { extractYouTubeId };
 
 const MEDIA_CACHE_KEY = 'sunviloz_media_library_cache_v2';
 export const MEDIA_CHANGE_EVENT = 'sunviloz_media_library_changed';
@@ -60,32 +63,6 @@ export const INITIAL_MEDIA_ITEMS: MediaItem[] = [
     title: 'Water Pipeline Cleaning & Descaling',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
-  },
-  {
-    id: 'med-video-cleaning-desktop',
-    fileName: 'tank-cleaning-desktop.mp4',
-    fileType: 'video',
-    mimeType: 'video/mp4',
-    publicUrl: '/videos/tank-cleaning-desktop.mp4',
-    thumbnailUrl: 'https://img.youtube.com/vi/vaVkY5afSSE/hqdefault.jpg',
-    sourceType: 'external_url',
-    altText: 'High pressure water tank cleaning service video',
-    title: 'Professional Cleaning Service Video - Desktop',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  },
-  {
-    id: 'med-video-cleaning-mobile',
-    fileName: 'tank-cleaning-mobile.mp4',
-    fileType: 'video',
-    mimeType: 'video/mp4',
-    publicUrl: '/videos/tank-cleaning-mobile.mp4',
-    thumbnailUrl: 'https://img.youtube.com/vi/WY01Mrj5tzc/hqdefault.jpg',
-    sourceType: 'external_url',
-    altText: 'High pressure water tank cleaning service video for mobile',
-    title: 'Professional Cleaning Service Video - Mobile',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
   }
 ];
 
@@ -95,78 +72,7 @@ function notifyMediaChange() {
   }
 }
 
-/**
- * Extracts YouTube video ID from various standard YouTube URL formats or raw ID.
- * Supports:
- * - https://www.youtube.com/watch?v=VIDEO_ID (&feature=..., &t=...)
- * - https://youtu.be/VIDEO_ID (?si=...)
- * - https://www.youtube.com/embed/VIDEO_ID
- * - https://www.youtube.com/shorts/VIDEO_ID
- * - https://youtube.com/live/VIDEO_ID
- * - https://www.youtube-nocookie.com/embed/VIDEO_ID
- * - Raw 11-char ID
- */
-export function extractYouTubeId(urlOrId: string | null | undefined): string | null {
-  if (!urlOrId) return null;
-  const trimmed = urlOrId.trim();
-  if (!trimmed) return null;
-
-  // 1. If it's already an 11-char ID (alphanumeric, -, _)
-  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
-    return trimmed;
-  }
-
-  // 2. Parse via URL constructor for robust parameter & path extraction
-  try {
-    const urlStr = trimmed.startsWith('http://') || trimmed.startsWith('https://')
-      ? trimmed
-      : trimmed.startsWith('//')
-        ? `https:${trimmed}`
-        : `https://${trimmed}`;
-
-    const parsed = new URL(urlStr);
-    const hostname = parsed.hostname.toLowerCase().replace(/^www\./, '');
-
-    if (
-      hostname === 'youtube.com' || 
-      hostname === 'm.youtube.com' || 
-      hostname === 'youtube-nocookie.com'
-    ) {
-      // /watch?v=ID
-      const v = parsed.searchParams.get('v');
-      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) {
-        return v;
-      }
-      // /embed/ID, /shorts/ID, /live/ID, /v/ID, /e/ID
-      const pathParts = parsed.pathname.split('/').filter(Boolean);
-      if (pathParts.length >= 2 && ['embed', 'shorts', 'live', 'v', 'e'].includes(pathParts[0].toLowerCase())) {
-        const candidate = pathParts[1];
-        if (/^[a-zA-Z0-9_-]{11}$/.test(candidate)) {
-          return candidate;
-        }
-      }
-    } else if (hostname === 'youtu.be') {
-      const pathParts = parsed.pathname.split('/').filter(Boolean);
-      if (pathParts.length >= 1) {
-        const candidate = pathParts[0];
-        if (/^[a-zA-Z0-9_-]{11}$/.test(candidate)) {
-          return candidate;
-        }
-      }
-    }
-  } catch {
-    // Fallback to regex if URL parsing encounters atypical syntax
-  }
-
-  // 3. Robust regex fallback covering all standard patterns
-  const regExp = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:embed\/|shorts\/|live\/|v\/|e\/|watch\?v=|.*[?&]v=))([a-zA-Z0-9_-]{11})/;
-  const match = trimmed.match(regExp);
-  if (match && match[1]) {
-    return match[1];
-  }
-
-  return null;
-}
+// extractYouTubeId is defined in ../utils/youtube and re-exported above.
 
 /**
  * Validates a video input URL (YouTube, MP4/WebM, or local relative path)
@@ -339,7 +245,13 @@ export async function fetchMediaLibrary(searchQuery = '', filterType = 'all'): P
  */
 export async function uploadMediaFile(
   file: File, 
-  metadata: { altText?: string; title?: string; caption?: string } = {}
+  metadata: {
+    altText?: string;
+    title?: string;
+    caption?: string;
+    customStoragePath?: string;
+    requireRemote?: boolean;
+  } = {}
 ): Promise<{ item: MediaItem | null; error: string | null }> {
   if (!file) return { item: null, error: 'No file selected' };
 
@@ -408,40 +320,58 @@ export async function uploadMediaFile(
   };
 
   if (!isSupabaseConfigured()) {
+    if (metadata.requireRemote) {
+      return {
+        item: null,
+        error: 'Supabase কনফিগার করা নেই। কভার মিডিয়া আপলোডের জন্য Supabase Storage সংযোগ প্রয়োজন।'
+      };
+    }
     return await saveLocalMediaItem();
   }
 
   try {
-    const bucket = isVideo ? 'site-videos' : 'site-media';
+    const primaryBucket = isVideo ? 'site-videos' : 'site-media';
+    let actualBucket = primaryBucket;
     const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const storagePath = `uploads/${Date.now()}_${safeName}`;
+    const storagePath = metadata.customStoragePath || `uploads/${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${safeName}`;
 
-    // Upload to Supabase Storage
+    // Upload to Supabase Storage using a versioned unique path so CDN/browser caches never serve stale replaced media
     const { error: uploadError } = await supabase.storage
-      .from(bucket)
+      .from(primaryBucket)
       .upload(storagePath, file, {
-        cacheControl: '3600',
-        upsert: true,
+        cacheControl: '31536000',
+        upsert: false,
         contentType: file.type
       });
 
     if (uploadError) {
-      if (isVideo && uploadError.message?.includes('not found')) {
+      if (isVideo && uploadError.message?.toLowerCase().includes('not found')) {
+        actualBucket = 'site-media';
         const { error: fallbackError } = await supabase.storage
-          .from('site-media')
-          .upload(storagePath, file, { cacheControl: '3600', upsert: true, contentType: file.type });
+          .from(actualBucket)
+          .upload(storagePath, file, {
+            cacheControl: '31536000',
+            upsert: false,
+            contentType: file.type
+          });
         if (fallbackError) {
+          if (metadata.requireRemote) {
+            return { item: null, error: `Supabase Storage আপলোড ব্যর্থ হয়েছে: ${fallbackError.message}` };
+          }
           console.warn('[MediaService] Supabase upload failed, falling back to local storage:', fallbackError.message);
           return await saveLocalMediaItem();
         }
       } else {
+        if (metadata.requireRemote) {
+          return { item: null, error: `Supabase Storage আপলোড ব্যর্থ হয়েছে: ${uploadError.message}` };
+        }
         console.warn('[MediaService] Supabase upload failed, falling back to local storage:', uploadError.message);
         return await saveLocalMediaItem();
       }
     }
 
     const { data: publicData } = supabase.storage
-      .from(bucket)
+      .from(actualBucket)
       .getPublicUrl(storagePath);
 
     const publicUrl = publicData.publicUrl;
@@ -492,6 +422,9 @@ export async function uploadMediaFile(
     notifyMediaChange();
     return { item: newItem, error: null };
   } catch (err: any) {
+    if (metadata.requireRemote) {
+      return { item: null, error: err?.message || 'Supabase Storage আপলোড ব্যর্থ হয়েছে।' };
+    }
     console.warn('[MediaService] Exception in Supabase upload, saving locally:', err?.message);
     return await saveLocalMediaItem();
   }
@@ -615,8 +548,15 @@ export async function deleteMediaItem(id: string): Promise<{ success: boolean; i
 
 export const getMediaItems = fetchMediaLibrary;
 
-export async function uploadMediaItem(file: File, type?: MediaType): Promise<MediaItem> {
-  const result = await uploadMediaFile(file);
+export async function uploadMediaItem(
+  file: File,
+  type?: MediaType,
+  options?: { customStoragePath?: string; requireRemote?: boolean }
+): Promise<MediaItem> {
+  const result = await uploadMediaFile(file, {
+    customStoragePath: options?.customStoragePath,
+    requireRemote: options?.requireRemote
+  });
   if (result.error || !result.item) {
     throw new Error(result.error || 'Failed to upload media item');
   }

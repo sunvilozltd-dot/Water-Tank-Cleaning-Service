@@ -6,10 +6,10 @@ import {
   ChevronRight,
   ExternalLink
 } from 'lucide-react';
-import { useProjectVideos } from '../context/ProjectVideosContext';
+import { ProjectVideosProvider, useProjectVideos } from '../context/ProjectVideosContext';
 import { useLanguage } from '../context/LanguageContext';
 
-export const ProjectVideoSliderSection: React.FC = () => {
+const ProjectVideoSliderContent: React.FC = () => {
   const { activeVideos, loading } = useProjectVideos();
   const { lang } = useLanguage();
 
@@ -165,20 +165,30 @@ export const ProjectVideoSliderSection: React.FC = () => {
                 }}
                 aria-label={`Play YouTube Video: ${currentVideo.title || 'Cleaning Project'}`}
               >
-                {/* YouTube HQ Thumbnail */}
-                <img
-                  src={`https://img.youtube.com/vi/${currentVideo.youtubeId}/hqdefault.jpg`}
-                  alt={currentVideo.title || 'Sunviloz Project Video'}
-                  loading="lazy"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  onError={(e) => {
-                    // Fallback to mqdefault if hqdefault is unavailable
-                    const target = e.currentTarget as HTMLImageElement;
-                    if (!target.src.includes('mqdefault')) {
-                      target.src = `https://img.youtube.com/vi/${currentVideo.youtubeId}/mqdefault.jpg`;
-                    }
-                  }}
-                />
+                {/* YouTube HQ Thumbnail (WebP preferred with JPG fallback) */}
+                <picture className="block w-full h-full">
+                  <source
+                    srcSet={`https://i.ytimg.com/vi_webp/${currentVideo.youtubeId}/hqdefault.webp`}
+                    type="image/webp"
+                  />
+                  <img
+                    src={`https://i.ytimg.com/vi/${currentVideo.youtubeId}/hqdefault.jpg`}
+                    alt={currentVideo.title || 'Sunviloz Project Video'}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    sizes="(max-width: 1023px) 100vw, 896px"
+                    width={640}
+                    height={360}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    onError={(e) => {
+                      const target = e.currentTarget as HTMLImageElement;
+                      if (!target.src.includes('mqdefault')) {
+                        target.src = `https://i.ytimg.com/vi/${currentVideo.youtubeId}/mqdefault.jpg`;
+                      }
+                    }}
+                  />
+                </picture>
 
                 {/* Subtle dark gradient overlay for play contrast */}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent transition-opacity group-hover:bg-black/40" />
@@ -186,20 +196,20 @@ export const ProjectVideoSliderSection: React.FC = () => {
                 {/* Center YouTube Play Button */}
                 <div className="absolute inset-0 flex items-center justify-center">
                   <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-red-600 hover:bg-red-500 text-white flex items-center justify-center shadow-xl transform transition-transform duration-300 group-hover:scale-110">
-                    <Play className="w-7 h-7 sm:w-9 sm:h-9 fill-current ml-1" />
+                    <Play className="w-7 h-7 sm:w-9 sm:h-9 fill-current ml-1" aria-hidden="true" />
                   </div>
                 </div>
 
                 {/* Video Index Counter Pill on top right */}
                 {hasMultiple && (
-                  <div className="absolute top-4 right-4 bg-black/75 backdrop-blur-md text-white text-xs font-semibold px-2.5 py-1 rounded-md border border-white/20">
+                  <div className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-black/75 backdrop-blur-md text-white text-xs font-semibold px-2.5 py-1 rounded-md border border-white/20">
                     {currentIndex + 1} / {activeVideos.length}
                   </div>
                 )}
               </div>
             )}
 
-            {/* Slider Navigation Arrows (Overlay on sides) */}
+            {/* Slider Navigation Arrows (Overlay on sides, >=44px touch targets) */}
             {hasMultiple && (
               <>
                 <button
@@ -208,10 +218,10 @@ export const ProjectVideoSliderSection: React.FC = () => {
                     e.stopPropagation();
                     handlePrev();
                   }}
-                  className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-[#0D9488] text-white flex items-center justify-center transition-all backdrop-blur-md border border-white/20 shadow-lg cursor-pointer z-20 focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                  className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-[#0D9488] text-white flex items-center justify-center transition-all backdrop-blur-md border border-white/20 shadow-lg cursor-pointer z-20 focus-visible:outline-2 focus-visible:outline-[#0D9488]"
                   aria-label="Previous Project Video"
                 >
-                  <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+                  <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
                 </button>
 
                 <button
@@ -220,10 +230,10 @@ export const ProjectVideoSliderSection: React.FC = () => {
                     e.stopPropagation();
                     handleNext();
                   }}
-                  className="absolute right-3 sm:right-4 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-[#0D9488] text-white flex items-center justify-center transition-all backdrop-blur-md border border-white/20 shadow-lg cursor-pointer z-20 focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                  className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-black/60 hover:bg-[#0D9488] text-white flex items-center justify-center transition-all backdrop-blur-md border border-white/20 shadow-lg cursor-pointer z-20 focus-visible:outline-2 focus-visible:outline-[#0D9488]"
                   aria-label="Next Project Video"
                 >
-                  <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                  <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" aria-hidden="true" />
                 </button>
               </>
             )}
@@ -239,18 +249,18 @@ export const ProjectVideoSliderSection: React.FC = () => {
                 href={currentVideo.youtubeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs font-medium text-[#0D9488] hover:text-[#0b7a6f] inline-flex items-center gap-1 shrink-0"
+                className="min-h-[44px] sm:min-h-0 text-xs font-medium text-[#0D9488] hover:text-[#0b7a6f] inline-flex items-center gap-1 shrink-0"
               >
                 <span>YouTube-এ দেখুন</span>
-                <ExternalLink className="w-3 h-3" />
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
             </div>
           )}
 
           {/* Pagination Dots & Navigation Controls */}
           {hasMultiple && (
-            <div className="mt-6 flex flex-col items-center justify-center gap-3">
-              <div className="flex items-center gap-2" role="tablist" aria-label="Video slides">
+            <div className="mt-4 flex flex-col items-center justify-center gap-2">
+              <div className="flex items-center flex-wrap justify-center gap-1" role="tablist" aria-label="Video slides">
                 {activeVideos.map((vid, idx) => (
                   <button
                     key={vid.id}
@@ -259,17 +269,21 @@ export const ProjectVideoSliderSection: React.FC = () => {
                     role="tab"
                     aria-selected={currentIndex === idx}
                     aria-label={`Go to video ${idx + 1}`}
-                    className={`transition-all rounded-full cursor-pointer ${
-                      currentIndex === idx
-                        ? 'w-7 h-2.5 bg-[#0D9488]'
-                        : 'w-2.5 h-2.5 bg-slate-300 hover:bg-slate-400'
-                    }`}
-                  />
+                    className="min-w-[40px] min-h-[44px] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D9488] rounded-full"
+                  >
+                    <span
+                      className={`block transition-all rounded-full ${
+                        currentIndex === idx
+                          ? 'w-7 h-2.5 bg-[#0D9488]'
+                          : 'w-2.5 h-2.5 bg-slate-300 hover:bg-slate-400'
+                      }`}
+                    />
+                  </button>
                 ))}
               </div>
 
               {/* Mobile swipe helper text */}
-              <span className="sm:hidden text-[11px] text-[#64748B] font-medium">
+              <span className="sm:hidden text-[11px] text-[#64748B] font-medium text-center">
                 বাম বা ডানে সোয়াইপ (Swipe) করে ভিডিও পরিবর্তন করুন
               </span>
             </div>
@@ -277,8 +291,8 @@ export const ProjectVideoSliderSection: React.FC = () => {
 
           {/* Thumbnail Strip preview (when multiple videos exist) */}
           {hasMultiple && activeVideos.length >= 2 && (
-            <div className="mt-8 pt-6 border-t border-slate-200">
-              <div className="flex items-center justify-between mb-3 px-1">
+            <div className="mt-7 pt-6 border-t border-slate-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-3 px-1">
                 <span className="text-xs font-bold text-[#123047] uppercase tracking-wider">
                   প্রজেক্ট প্লেলিস্ট ({activeVideos.length}টি ভিডিও)
                 </span>
@@ -295,24 +309,35 @@ export const ProjectVideoSliderSection: React.FC = () => {
                       key={vid.id}
                       type="button"
                       onClick={() => handleSlideChange(idx)}
-                      className={`text-left rounded-xl overflow-hidden border-2 transition-all p-1 bg-white cursor-pointer group ${
+                      className={`text-left rounded-xl overflow-hidden border-2 transition-all p-1 bg-white cursor-pointer group focus-visible:outline-2 focus-visible:outline-[#0D9488] ${
                         isCurrent
                           ? 'border-[#0D9488] shadow-md ring-2 ring-[#0D9488]/20'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
                       <div className="aspect-video rounded-lg overflow-hidden relative bg-slate-900">
-                        <img
-                          src={`https://img.youtube.com/vi/${vid.youtubeId}/mqdefault.jpg`}
-                          alt={vid.title || `Video ${idx + 1}`}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                          loading="lazy"
-                        />
+                        <picture className="block w-full h-full">
+                          <source
+                            srcSet={`https://i.ytimg.com/vi_webp/${vid.youtubeId}/mqdefault.webp`}
+                            type="image/webp"
+                          />
+                          <img
+                            src={`https://i.ytimg.com/vi/${vid.youtubeId}/mqdefault.jpg`}
+                            alt={vid.title || `Video ${idx + 1}`}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            sizes="(max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
+                            width={320}
+                            height={180}
+                          />
+                        </picture>
                         <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
                           <div className={`w-7 h-7 rounded-full flex items-center justify-center ${
                             isCurrent ? 'bg-[#0D9488] text-white' : 'bg-white/80 text-[#123047]'
                           }`}>
-                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                            <Play className="w-3.5 h-3.5 fill-current ml-0.5" aria-hidden="true" />
                           </div>
                         </div>
                       </div>
@@ -332,3 +357,45 @@ export const ProjectVideoSliderSection: React.FC = () => {
     </section>
   );
 };
+
+export const ProjectVideoSliderSection: React.FC = () => {
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const [shouldMountProvider, setShouldMountProvider] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || shouldMountProvider) return;
+    if (!('IntersectionObserver' in window)) {
+      setShouldMountProvider(true);
+      return;
+    }
+    const el = sentinelRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldMountProvider(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '400px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldMountProvider]);
+
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  if (!shouldMountProvider) {
+    return <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />;
+  }
+
+  return (
+    <ProjectVideosProvider>
+      <ProjectVideoSliderContent />
+    </ProjectVideosProvider>
+  );
+};
+

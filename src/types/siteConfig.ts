@@ -98,6 +98,7 @@ export interface BusinessConfig {
   gbpVerified?: boolean;
   googleBusinessProfileUrl?: string;
   googleReviewsUrl?: string;
+  googleWriteReviewUrl?: string;
   googleMapsDirectionsUrl?: string;
   canonicalBaseUrl: string;
   trustBadges: { en: string; bn: string }[];

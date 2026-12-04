@@ -21,7 +21,7 @@ import { useBlogPosts } from '../utils/blogStore';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { NotFoundPage } from './NotFoundPage';
-import { sanitizeRichHtml } from '../utils/htmlSanitizer';
+import { ArticleMarkdownRenderer } from '../components/ArticleMarkdownRenderer';
 
 interface BlogPostDetailPageProps {
   slug: string;
@@ -111,195 +111,23 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
   const category = lang === 'bn' && post.categoryBn ? post.categoryBn : post.category;
   const readTime = lang === 'bn' && post.readTimeBn ? post.readTimeBn : post.readTime;
   const excerpt = lang === 'bn' && post.excerptBn ? post.excerptBn : post.excerpt;
+  const authorDisplay =
+    lang === 'en' && (!post.author || /[\u0980-\u09FF]/.test(post.author))
+      ? 'SUNVILOZ Editorial Team'
+      : post.author || (lang === 'bn' ? 'SUNVILOZ এডিটোরিয়াল টিম' : 'SUNVILOZ Editorial Team');
+  const technicalReviewer = (post.technicalReviewer || post.seo?.technicalReviewer || '').trim();
+  const formattedUpdatedDate = post.updatedAt ? String(post.updatedAt).slice(0, 10) : '';
+  const hasSubstantiveUpdate = Boolean(formattedUpdatedDate && formattedUpdatedDate !== post.publishedAt);
 
-  // Helper to parse bold **text** and markdown links [text](url)
-  const renderInlineText = (text: string) => {
-    // Regex matching either **bold** or [label](url)
-    const tokenRegex = /(\*\*.*?\*\*|\[.*?\]\(.*?\))/g;
-    const parts = text.split(tokenRegex);
-
-    return parts.map((part, pIdx) => {
-      if (part.startsWith('**') && part.endsWith('**')) {
-        return <strong key={pIdx} className="font-bold text-[#123047]">{part.slice(2, -2)}</strong>;
-      }
-      if (part.startsWith('[') && part.includes('](') && part.endsWith(')')) {
-        const match = part.match(/^\[(.*?)\]\((.*?)\)$/);
-        if (match) {
-          const [, label, url] = match;
-          const isInternal = url.startsWith('/');
-          return (
-            <a
-              key={pIdx}
-              href={url}
-              onClick={(e) => {
-                if (isInternal) {
-                  e.preventDefault();
-                  handleNavigate(url);
-                }
-              }}
-              className="text-[#0D9488] font-semibold hover:text-[#0F766E] underline decoration-[#0D9488]/40 hover:decoration-[#0D9488] transition-colors"
-            >
-              {label}
-            </a>
-          );
-        }
-      }
-      return part;
-    });
-  };
-
-  // Render paragraphs with HTML (sanitized) or markdown highlights, headings, lists, tables, and images
-  const renderFormattedContent = (rawText: string) => {
-    const normalized = (rawText || '').replace(/\r\n/g, '\n').trim();
-    if (!normalized) return null;
-
-    const looksLikeHtml = /<(?:p|h[1-6]|ul|ol|li|div|blockquote|table|figure|br|strong|em|a)\b[^>]*>/i.test(normalized);
-    if (looksLikeHtml) {
-      const safeHtml = sanitizeRichHtml(normalized);
-      return (
-        <div
-          className="space-y-4 text-sm sm:text-base text-[#172B3A] leading-relaxed [&_h2]:text-xl [&_h2]:sm:text-2xl [&_h2]:font-extrabold [&_h2]:text-[#123047] [&_h2]:mt-6 [&_h2]:mb-3 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-[#123047] [&_h3]:mt-5 [&_h3]:mb-2 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:space-y-1.5 [&_blockquote]:border-l-4 [&_blockquote]:border-[#0D9488] [&_blockquote]:pl-4 [&_blockquote]:italic [&_a]:text-[#0D9488] [&_a]:underline [&_a]:font-semibold [&_strong]:text-[#123047]"
-          dangerouslySetInnerHTML={{ __html: safeHtml }}
-        />
-      );
-    }
-
-    const blocks = normalized.split('\n\n');
-    return blocks.map((block, idx) => {
-      const trimmed = block.trim();
-
-      // Divider / Horizontal rule
-      if (trimmed === '---') {
-        return <hr key={idx} className="border-t border-[#E2E8F0] my-6" />;
-      }
-
-      // Markdown image: ![alt](url)
-      if (trimmed.startsWith('![') && trimmed.includes('](') && trimmed.endsWith(')')) {
-        const imgMatch = trimmed.match(/^!\[(.*?)\]\((.*?)\)$/);
-        if (imgMatch) {
-          const [, imgAlt, imgUrl] = imgMatch;
-          return (
-            <figure key={idx} className="my-6 rounded-2xl overflow-hidden border border-[#E2E8F0] shadow-sm bg-[#F5FAFC]">
-              <img
-                src={imgUrl}
-                alt={imgAlt || 'Article illustration'}
-                loading="lazy"
-                className="w-full h-auto object-cover max-h-[460px]"
-              />
-              {imgAlt && (
-                <figcaption className="p-3 bg-slate-50 text-xs text-[#64748B] text-center font-medium border-t border-[#E2E8F0]">
-                  {imgAlt}
-                </figcaption>
-              )}
-            </figure>
-          );
-        }
-      }
-
-      // Heading 2
-      if (trimmed.startsWith('## ')) {
-        const cleanHeading = trimmed.replace(/^##\s+/, '');
-        return (
-          <h2 key={idx} className="text-xl sm:text-2xl font-extrabold text-[#123047] mt-8 mb-4 tracking-tight flex items-center gap-2.5">
-            <span className="w-1.5 h-6 bg-[#0D9488] rounded-full shrink-0" aria-hidden="true" />
-            <span>{cleanHeading}</span>
-          </h2>
-        );
-      }
-
-      // Heading 3
-      if (trimmed.startsWith('### ')) {
-        const cleanHeading = trimmed.replace(/^###\s+/, '');
-        return (
-          <h3 key={idx} className="text-lg sm:text-xl font-bold text-[#123047] mt-6 mb-3 tracking-tight flex items-center gap-2">
-            <span className="w-1.5 h-4 bg-[#38BDF8] rounded-full shrink-0" aria-hidden="true" />
-            <span>{cleanHeading}</span>
-          </h3>
-        );
-      }
-
-      // Markdown table
-      if (trimmed.includes('|') && trimmed.includes('\n')) {
-        const lines = trimmed.split('\n').map(l => l.trim()).filter(Boolean);
-        if (lines.length >= 2 && lines[0].startsWith('|') && lines[1].includes('---')) {
-          const headerCells = lines[0].split('|').map(c => c.trim()).filter(Boolean);
-          const bodyRows = lines.slice(2).map(r => r.split('|').map(c => c.trim()).filter(Boolean));
-
-          return (
-            <div key={idx} className="my-6 overflow-x-auto rounded-xl border border-[#E2E8F0] shadow-2xs">
-              <table className="w-full text-left text-xs sm:text-sm border-collapse">
-                <thead className="bg-[#123047] text-white">
-                  <tr>
-                    {headerCells.map((cell, cIdx) => (
-                      <th key={cIdx} className="p-3 sm:p-3.5 font-bold border-b border-slate-700">
-                        {cell}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0] bg-white">
-                  {bodyRows.map((row, rIdx) => (
-                    <tr key={rIdx} className={rIdx % 2 === 0 ? 'bg-white' : 'bg-[#F8FAFC]'}>
-                      {row.map((cell, cIdx) => (
-                        <td key={cIdx} className="p-3 sm:p-3.5 text-[#172B3A]">
-                          {renderInlineText(cell)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-        }
-      }
-
-      // Bullet points
-      if (trimmed.startsWith('* ') || trimmed.startsWith('- ')) {
-        const items = trimmed.split('\n').filter(Boolean);
-        return (
-          <ul key={idx} className="space-y-2.5 my-4 pl-4 border-l-2 border-[#0D9488]/30">
-            {items.map((item, itemIdx) => {
-              const cleanItem = item.replace(/^[\*\-]\s+/, '');
-              return (
-                <li key={itemIdx} className="text-sm sm:text-base text-[#172B3A] leading-relaxed flex items-start gap-2">
-                  <span className="text-[#0D9488] font-bold shrink-0 leading-tight">•</span>
-                  <span>{renderInlineText(cleanItem)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        );
-      }
-
-      // Numbered lists
-      if (/^\d+\.\s/.test(trimmed)) {
-        const items = trimmed.split('\n').filter(Boolean);
-        return (
-          <ol key={idx} className="space-y-2.5 my-4">
-            {items.map((item, itemIdx) => {
-              const cleanItem = item.replace(/^\d+\.\s+/, '');
-              return (
-                <li key={itemIdx} className="text-sm sm:text-base text-[#172B3A] leading-relaxed flex items-start gap-3 bg-[#F5FAFC] p-3.5 rounded-xl border border-[#E2E8F0]">
-                  <span className="w-6 h-6 rounded-lg bg-[#E8F5F3] text-[#0D9488] font-bold text-xs flex items-center justify-center shrink-0 border border-[#0D9488]/30">
-                    {itemIdx + 1}
-                  </span>
-                  <span>{renderInlineText(cleanItem)}</span>
-                </li>
-              );
-            })}
-          </ol>
-        );
-      }
-
-      // Standard paragraph
-      return (
-        <p key={idx} className="text-sm sm:text-base text-[#172B3A] leading-relaxed font-normal">
-          {renderInlineText(trimmed)}
-        </p>
-      );
-    });
-  };
+  const resolvedSeoTitle =
+    lang === 'bn'
+      ? post.seo?.metaTitle || `${title} | SUNVILOZ CLEAN CARE`
+      : post.seo?.metaTitleEn || `${post.title} | SUNVILOZ CLEAN CARE`;
+  const resolvedSeoDescription =
+    lang === 'bn'
+      ? post.seo?.metaDescription || excerpt
+      : post.seo?.metaDescriptionEn || post.excerpt || excerpt;
+  const resolvedOgImageAlt = post.imageAlt || post.seo?.imageAlt || title;
 
   return (
     <article className="min-h-screen bg-transparent text-[#172B3A] py-6 sm:py-10 px-4 sm:px-6 relative">
@@ -319,15 +147,15 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
       </div>
 
       <SeoHead
-        title={post.seo?.metaTitle || `${title} | SUNVILOZ CLEAN CARE`}
-        description={post.seo?.metaDescription || excerpt}
+        title={resolvedSeoTitle}
+        description={resolvedSeoDescription}
         canonicalPath={`/blog/${post.slug}`}
         canonicalUrl={`https://sunvilozcleancare.com/blog/${post.slug}`}
         ogType="article"
-        ogTitle={post.seo?.metaTitle || title}
-        ogDescription={post.seo?.metaDescription || excerpt}
+        ogTitle={resolvedSeoTitle}
+        ogDescription={resolvedSeoDescription}
         ogImage={post.imageUrl}
-        ogImageAlt={post.imageAlt || post.seo?.imageAlt || title}
+        ogImageAlt={resolvedOgImageAlt}
         breadcrumbs={[
           { name: 'Home', path: '/' },
           { name: 'Tips & Guides', path: '/blog' },
@@ -335,9 +163,11 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
         ]}
         articleSchema={{
           headline: title,
-          description: post.seo?.metaDescription || excerpt,
+          description: resolvedSeoDescription,
+          inLanguage: lang === 'bn' ? 'bn-BD' : 'en',
+          authorName: authorDisplay,
           datePublished: post.publishedAt,
-          dateModified: post.updatedAt || post.publishedAt,
+          dateModified: formattedUpdatedDate || post.publishedAt,
           image: post.imageUrl,
           url: `https://sunvilozcleancare.com/blog/${post.slug}`
         }}
@@ -381,9 +211,21 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
             </span>
             <span className="text-[#CBD5E1]">•</span>
             <span className="text-xs text-[#64748B] flex items-center gap-1 font-medium">
-              <Calendar className="w-3.5 h-3.5 text-[#64748B]" />
-              <span>{post.publishedAt}</span>
+              <Calendar className="w-3.5 h-3.5 text-[#64748B]" aria-hidden="true" />
+              <span>
+                {lang === 'bn' ? `প্রকাশিত: ${post.publishedAt}` : `Published: ${post.publishedAt}`}
+              </span>
             </span>
+            {hasSubstantiveUpdate && (
+              <>
+                <span className="text-[#CBD5E1]">•</span>
+                <span className="text-xs text-[#0F766E] font-medium">
+                  {lang === 'bn'
+                    ? `হালনাগাদ: ${formattedUpdatedDate}`
+                    : `Updated: ${formattedUpdatedDate}`}
+                </span>
+              </>
+            )}
           </div>
 
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#123047] tracking-tight leading-snug">
@@ -394,11 +236,17 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#E2E8F0]">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-full bg-[#E8F5F3] border border-[#0D9488]/30 text-[#0D9488] flex items-center justify-center font-bold text-xs">
-                <User className="w-4 h-4" />
+                <User className="w-4 h-4" aria-hidden="true" />
               </div>
               <div>
-                <span className="text-xs font-bold text-[#123047] block">{post.author}</span>
-                <span className="text-[10px] text-[#64748B] block">{lang === 'bn' ? 'পানি ও হাইজিন স্পেশালিস্ট' : 'Water Hygiene Specialist'}</span>
+                <span className="text-xs font-bold text-[#123047] block">{authorDisplay}</span>
+                <span className="text-[11px] text-[#64748B] block">
+                  {technicalReviewer
+                    ? lang === 'bn'
+                      ? `কারিগরি পর্যালোচনা: ${technicalReviewer}`
+                      : `Technical Review: ${technicalReviewer}`
+                    : 'SUNVILOZ CLEAN CARE'}
+                </span>
               </div>
             </div>
 
@@ -453,7 +301,7 @@ export const BlogPostDetailPage: React.FC<BlogPostDetailPageProps> = ({
 
         {/* Article Body */}
         <section className="space-y-5 bg-white p-6 sm:p-8 rounded-3xl border border-[#E2E8F0] shadow-sm">
-          {renderFormattedContent(content)}
+          <ArticleMarkdownRenderer content={content} onNavigate={handleNavigate} />
         </section>
 
         {/* Optional Article Image Gallery */}

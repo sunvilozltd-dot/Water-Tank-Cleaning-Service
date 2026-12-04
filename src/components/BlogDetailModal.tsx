@@ -13,6 +13,7 @@ import {
 import { BlogPost } from '../types/blog';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
+import { ArticleMarkdownRenderer } from './ArticleMarkdownRenderer';
 
 interface BlogDetailModalProps {
   post: BlogPost | null;
@@ -162,67 +163,33 @@ export const BlogDetailModal: React.FC<BlogDetailModalProps> = ({
 
           {/* Article Title */}
           <div>
-            <h1 id="blog-modal-title" className="text-xl sm:text-2xl md:text-3xl font-black text-[#123047] leading-tight">
+            <h2 id="blog-modal-title" className="text-xl sm:text-2xl md:text-3xl font-black text-[#123047] leading-tight">
               {title}
-            </h1>
-            <div className="flex flex-wrap items-center gap-4 text-xs text-[#64748B] mt-2.5">
-              <span>{post.publishedAt}</span>
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#64748B] mt-2.5">
+              <span>{lang === 'bn' ? `প্রকাশিত: ${post.publishedAt}` : `Published: ${post.publishedAt}`}</span>
+              {post.updatedAt && String(post.updatedAt).slice(0, 10) !== post.publishedAt && (
+                <>
+                  <span>•</span>
+                  <span>
+                    {lang === 'bn'
+                      ? `হালনাগাদ: ${String(post.updatedAt).slice(0, 10)}`
+                      : `Updated: ${String(post.updatedAt).slice(0, 10)}`}
+                  </span>
+                </>
+              )}
               <span>•</span>
-              <span>{lang === 'bn' ? 'সানভিলোজ ক্লিন কেয়ার টেকনিক্যাল টিম' : 'Sunviloz Clean Care Technical Team'}</span>
+              <span>
+                {lang === 'en' && (!post.author || /[\u0980-\u09FF]/.test(post.author))
+                  ? 'SUNVILOZ Editorial Team'
+                  : post.author || (lang === 'bn' ? 'SUNVILOZ এডিটোরিয়াল টিম' : 'SUNVILOZ Editorial Team')}
+              </span>
             </div>
           </div>
 
-          {/* Article Paragraphs */}
-          <div className="space-y-4 text-sm sm:text-base text-[#172B3A] leading-relaxed border-t border-[#E2E8F0] pt-6 font-normal">
-            {content.split('\n\n').map((paragraph, index) => {
-              const trimmed = paragraph.trim();
-              if (trimmed === '---') {
-                return <hr key={index} className="border-t border-[#E2E8F0] my-4" />;
-              }
-              if (trimmed.startsWith('## ')) {
-                return (
-                  <h2 key={index} className="text-xl sm:text-2xl font-extrabold text-[#123047] pt-4 pb-1">
-                    {trimmed.replace(/^##\s*/, '')}
-                  </h2>
-                );
-              }
-              if (trimmed.startsWith('### ')) {
-                return (
-                  <h3 key={index} className="text-lg sm:text-xl font-bold text-[#123047] pt-3">
-                    {trimmed.replace(/^###\s*/, '')}
-                  </h3>
-                );
-              }
-              if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-                const items = trimmed.split('\n').filter(Boolean);
-                return (
-                  <ul key={index} className="list-disc list-inside space-y-1.5 pl-2 text-[#172B3A]">
-                    {items.map((item, itemIdx) => (
-                      <li key={itemIdx} className="leading-relaxed">
-                        {item.replace(/^[-*]\s*/, '')}
-                      </li>
-                    ))}
-                  </ul>
-                );
-              }
-              if (/^\d+\.\s/.test(trimmed)) {
-                const items = trimmed.split('\n').filter(Boolean);
-                return (
-                  <ol key={index} className="list-decimal list-inside space-y-1.5 pl-2 text-[#172B3A]">
-                    {items.map((item, itemIdx) => (
-                      <li key={itemIdx} className="leading-relaxed">
-                        {item.replace(/^\d+\.\s*/, '')}
-                      </li>
-                    ))}
-                  </ol>
-                );
-              }
-              return (
-                <p key={index} className="leading-relaxed text-[#172B3A]">
-                  {trimmed}
-                </p>
-              );
-            })}
+          {/* Article Body */}
+          <div className="border-t border-[#E2E8F0] pt-6">
+            <ArticleMarkdownRenderer content={content} />
           </div>
 
           {/* Social Share Strip */}

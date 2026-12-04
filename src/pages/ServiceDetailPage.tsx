@@ -160,7 +160,8 @@ export const ServiceDetailPage: React.FC<ServiceDetailPageProps> = ({
     .filter(s => s.id !== service.id && s.is_active !== false)
     .slice(0, 3);
 
-  const resolvedRouteSlug = slug === 'water-pipeline-cleaning' ? 'water-pipeline-cleaning' : service.slug;
+  const resolvedRouteSlug =
+    service.slug === 'water-pipeline-cleaning' ? 'pipeline-cleaning' : service.slug;
 
   const breadcrumbsList = [
     { name: lang === 'bn' ? 'হোম' : 'Home', path: '/' },
