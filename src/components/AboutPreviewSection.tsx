@@ -1,15 +1,14 @@
-import React from 'react';
-import { 
-  ShieldCheck, 
-  ArrowRight, 
-  MessageCircle, 
-  Calendar, 
-  Layers
+import React, { useState } from 'react';
+import {
+  ArrowRight,
+  MessageCircle,
+  CheckCircle2
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { trackWhatsAppClick, trackEvent } from '../utils/tracking';
-import { OptimizedImage } from './OptimizedImage';
+import { isDemoOrStockUrl } from '../services/imageSyncService';
+import { buildWhatsAppDirectUrl } from '../utils/whatsapp';
 
 interface AboutPreviewSectionProps {
   onLearnMore?: () => void;
@@ -17,13 +16,47 @@ interface AboutPreviewSectionProps {
   onNavigate?: (path: string) => void;
 }
 
+const cleanUrl = (value?: string | null): string => {
+  if (!value || typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || isDemoOrStockUrl(trimmed)) return '';
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
+    return trimmed;
+  }
+  return '';
+};
+
+const cleanText = (value?: string | null): string => {
+  if (!value || typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || (trimmed.startsWith('[') && trimmed.endsWith(']'))) return '';
+  return trimmed;
+};
+
 export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
   onNavigate
 }) => {
   const { lang } = useLanguage();
   const { business, images } = useSiteConfig();
 
-  const storyImage = images?.aboutStoryImage || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png';
+  const [ownerPhotoFailed, setOwnerPhotoFailed] = useState(false);
+
+  const ownerPhotoUrl = cleanUrl(images?.ownerPhoto || business.owner?.photoUrl);
+  const showOwnerPhoto = Boolean(ownerPhotoUrl && !ownerPhotoFailed);
+
+  const ownerName =
+    lang === 'bn'
+      ? cleanText(business.owner?.nameBn) || cleanText(business.owner?.name)
+      : cleanText(business.owner?.name) || cleanText(business.owner?.nameBn);
+  const ownerRole =
+    lang === 'bn'
+      ? cleanText(business.owner?.roleBn)
+      : cleanText(business.owner?.roleEn);
+  const ownerPromise =
+    lang === 'bn'
+      ? cleanText(business.owner?.promiseBn)
+      : cleanText(business.owner?.promiseEn);
+  const hasOwnerCaption = Boolean(ownerName || ownerRole || ownerPromise);
 
   const handleGoServices = () => {
     trackEvent('about_cta_services_click', { source: 'about_section' });
@@ -33,96 +66,102 @@ export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
       window.history.pushState({}, '', '/services');
       window.dispatchEvent(new PopStateEvent('popstate'));
       window.scrollTo(0, 0);
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
     }
   };
 
-  const rawNumber = (business.whatsappNumber || '8801609999612').replace(/[^0-9]/g, '');
-  const waMessage = 'আসসালামু আলাইকুম। আমি SUNVILOZ Clean & Care-এর সেবা সম্পর্কে বিস্তারিত জানতে ও পরামর্শ পেতে চাই।';
-  const whatsappUrl = `https://wa.me/${rawNumber}?text=${encodeURIComponent(waMessage)}`;
+  const waMessage =
+    lang === 'bn'
+      ? 'আসসালামু আলাইকুম। আমি SUNVILOZ Clean & Care-এর সেবা সম্পর্কে বিস্তারিত জানতে ও পরামর্শ পেতে চাই।'
+      : 'Hello Sunviloz Clean Care, I would like to learn more about your tank cleaning services.';
+  const whatsappUrl = buildWhatsAppDirectUrl(business.whatsappNumber, waMessage);
 
   return (
-    <section 
-      id="about-sunviloz" 
+    <section
+      id="about-sunviloz"
       aria-labelledby="about-sunviloz-heading"
-      className="py-16 sm:py-24 bg-white border-b border-[#E2E8F0] relative overflow-hidden"
+      className="py-12 sm:py-20 bg-[#F5FAFC] border-b border-[#E2E8F0]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
-        {/* Two-Column Editorial Layout on Desktop */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
-          
-          {/* Left Column: Brand Story */}
-          <div className="lg:col-span-7 space-y-6">
-            
-            {/* Eyebrow Label */}
-            <div className="inline-flex items-center gap-2 text-xs font-bold tracking-widest text-[#0D9488] uppercase bg-[#E8F5F3] px-3.5 py-1 rounded-full border border-[#0D9488]/30">
-              <span className="w-2 h-2 rounded-full bg-[#0D9488]" aria-hidden="true" />
-              <span>OUR STORY · EST. 2020</span>
-            </div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16">
+        {/* Part 1: Preserved "Our Story" + Optional Admin-Managed Founder / Team Photo Card */}
+        <div
+          className={
+            showOwnerPhoto
+              ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start'
+              : 'max-w-4xl'
+          }
+        >
+          {/* Left Column: Preserved Our Story Copy */}
+          <div className={showOwnerPhoto ? 'lg:col-span-7 space-y-5' : 'space-y-5'}>
+            <p className="text-xs font-bold tracking-wider text-[#0F766E] uppercase">
+              {lang === 'bn' ? 'আমাদের গল্প · ২০২০ থেকে' : 'OUR STORY · EST. 2020'}
+            </p>
 
-            {/* Main Heading */}
-            <h2 
-              id="about-sunviloz-heading" 
-              className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight leading-[1.25]"
+            <h2
+              id="about-sunviloz-heading"
+              className="text-2xl sm:text-3xl font-extrabold text-[#123047] tracking-tight leading-[1.3]"
             >
-              {lang === 'bn' ? 'পরিচ্ছন্নতার প্রতিশ্রুতি, আস্থার সঙ্গে' : 'Commitment to Cleanliness, Built on Trust'}
+              {lang === 'bn'
+                ? 'পরিচ্ছন্নতার প্রতিশ্রুতি, আস্থার সঙ্গে'
+                : 'Commitment to Cleanliness, Built on Trust'}
             </h2>
 
-            {/* Introduction Copy */}
-            <div className="space-y-3.5 text-sm sm:text-base text-[#64748B] leading-relaxed">
+            <div className="space-y-3.5 text-sm sm:text-base text-[#475569] leading-[1.7]">
               <p>
                 {lang === 'bn' ? (
                   <>
-                    <strong className="text-[#123047] font-semibold">২০২০ সালে SUNVILOZ Clean &amp; Care-এর যাত্রা</strong> শুরু হয় একটি বাস্তব সমস্যা থেকে—ঢাকায় নির্ভরযোগ্য, মানসম্মত ও পেশাদার ক্লিনিং সার্ভিস খুঁজে পাওয়া অনেকের জন্যই ছিল কঠিন।
+                    <strong className="text-[#123047] font-semibold">
+                      ২০২০ সালে SUNVILOZ Clean &amp; Care-এর যাত্রা
+                    </strong>{' '}
+                    শুরু হয় একটি বাস্তব সমস্যা থেকে—ঢাকায় নির্ভরযোগ্য, মানসম্মত ও পেশাদার ক্লিনিং সার্ভিস খুঁজে পাওয়া অনেকের জন্যই ছিল কঠিন।
                   </>
                 ) : (
                   <>
-                    <strong className="text-[#123047] font-semibold">SUNVILOZ Clean &amp; Care began its journey in 2020</strong> addressing a genuine challenge in Dhaka—finding dependable, professional, and transparent cleaning services.
+                    <strong className="text-[#123047] font-semibold">
+                      SUNVILOZ Clean &amp; Care began its journey in 2020
+                    </strong>{' '}
+                    addressing a genuine challenge in Dhaka—finding dependable, professional, and transparent cleaning services.
                   </>
                 )}
               </p>
               <p>
-                {lang === 'bn' 
+                {lang === 'bn'
                   ? 'কাজের মান নিয়ে অনিশ্চয়তা, অস্পষ্ট মূল্য নির্ধারণ, পরিষ্কারের উপকরণ সম্পর্কে পর্যাপ্ত তথ্যের অভাব এবং সেবার পর জবাবদিহিতার ঘাটতি আমাদের নতুনভাবে ভাবতে অনুপ্রাণিত করে।'
                   : 'Uncertainty over quality, ambiguous pricing, lack of proper cleaning specifications, and post-service accountability inspired us to rethink how cleaning services should be delivered.'}
               </p>
-              <p className="text-[#172B3A] font-medium">
+              <p className="text-[#123047] font-medium">
                 {lang === 'bn'
                   ? 'সেই ভাবনা থেকেই আমাদের লক্ষ্য—ক্লিনিং সার্ভিসকে আরও পেশাদার, স্বচ্ছ, যত্নশীল ও গ্রাহকবান্ধব করে তোলা।'
                   : 'From that conviction came our core mission—to make cleaning services professional, transparent, attentive, and customer-centered.'}
               </p>
             </div>
 
-            {/* Subheading & Service Scope Description */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-[#F5FAFC] border border-[#E2E8F0] space-y-2.5">
-              <h3 className="text-base sm:text-lg font-bold text-[#123047] flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488]" aria-hidden="true" />
-                <span>{lang === 'bn' ? 'আপনার বাসা ও কর্মক্ষেত্রের পরিচ্ছন্নতায় পেশাদার যত্ন' : 'Professional Care for Your Home & Workplace'}</span>
+            <div className="p-5 rounded-xl bg-white border border-[#E2E8F0] space-y-2">
+              <h3 className="text-base font-bold text-[#123047]">
+                {lang === 'bn'
+                  ? 'আপনার বাসা ও কর্মক্ষেত্রের পরিচ্ছন্নতায় পেশাদার যত্ন'
+                  : 'Professional Care for Your Home & Workplace'}
               </h3>
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+              <p className="text-sm text-[#475569] leading-[1.7]">
                 {lang === 'bn'
                   ? 'আমরা বাসা, অফিস, অ্যাপার্টমেন্ট ও বাণিজ্যিক স্থাপনার জন্য বিভিন্ন ধরনের ক্লিনিং সমাধান প্রদান করি। প্রতিটি সেবার প্রয়োজন অনুযায়ী উপযুক্ত সরঞ্জাম, পরিষ্কারের পদ্ধতি এবং দায়িত্বশীল কাজের মাধ্যমে পরিচ্ছন্নতার মান উন্নত করতে কাজ করি।'
                   : 'We deliver tailored cleaning solutions for residential homes, corporate offices, apartment complexes, and commercial properties with appropriate machinery and methodical practices.'}
               </p>
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+              <p className="text-sm text-[#475569] leading-[1.7]">
                 {lang === 'bn'
                   ? 'আমাদের লক্ষ্য শুধু একটি জায়গা পরিষ্কার করা নয়; বরং গ্রাহকের জন্য ক্লিনিং সার্ভিস গ্রহণের অভিজ্ঞতাকে আরও সহজ, স্বচ্ছ ও স্বস্তিদায়ক করে তোলা।'
                   : 'Our goal is not merely surface cleaning, but making the entire service journey seamless, transparent, and reassuring for our clients.'}
               </p>
             </div>
 
-            {/* Brand Promise Callout */}
-            <div className="pl-4 border-l-4 border-[#0D9488] py-2 bg-[#E8F5F3]/50 rounded-r-xl pr-4">
-              <blockquote className="text-xs sm:text-sm font-semibold text-[#123047] italic leading-relaxed">
-                “{lang === 'bn' ? 'আমাদের কাছে প্রতিটি কাজ একটি দায়িত্ব, আর প্রতিটি গ্রাহকের আস্থা একটি মূল্যবান অর্জন।' : 'Every task to us is a responsibility, and every client’s trust is an invaluable milestone.'}”
-              </blockquote>
-            </div>
+            <blockquote className="p-4 rounded-xl bg-white border border-[#CBD5E1] text-sm font-semibold text-[#123047] leading-[1.7]">
+              “
+              {lang === 'bn'
+                ? 'আমাদের কাছে প্রতিটি কাজ একটি দায়িত্ব, আর প্রতিটি গ্রাহকের আস্থা একটি মূল্যবান অর্জন।'
+                : 'Every task to us is a responsibility, and every client’s trust is an invaluable milestone.'}
+              ”
+            </blockquote>
 
-            {/* CTA Buttons */}
-            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              {/* Primary CTA: Fresh Teal #0D9488 */}
+            <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
               <a
                 href="/services"
                 onClick={(e) => {
@@ -130,114 +169,117 @@ export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
                   e.preventDefault();
                   handleGoServices();
                 }}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] active:scale-95 text-white font-bold text-sm tracking-wide shadow-md shadow-[#0D9488]/20 transition-all flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#123047] hover:bg-[#0D2436] text-white font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>{lang === 'bn' ? 'আমাদের সকল সেবা দেখুন' : 'Explore All Services'}</span>
-                <ArrowRight className="w-4 h-4 text-white" aria-hidden="true" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </a>
 
-              {/* Secondary CTA: WhatsApp Green #25D366 */}
               <a
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => trackWhatsAppClick({ source: 'about_story_cta' })}
-                className="min-h-[48px] px-6 py-3 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-white font-bold text-sm shadow-md shadow-[#25D366]/20 transition-all flex items-center justify-center gap-2 active:scale-95 focus-visible:outline-2 focus-visible:outline-[#25D366]"
-                aria-label="Contact SUNVILOZ on WhatsApp"
+                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#25D366] hover:bg-[#1EBD5A] text-white font-bold text-sm transition-colors flex items-center justify-center gap-2"
               >
-                <MessageCircle className="w-4 h-4 text-white" aria-hidden="true" />
+                <MessageCircle className="w-4 h-4" aria-hidden="true" />
                 <span>{lang === 'bn' ? 'WhatsApp-এ যোগাযোগ করুন' : 'Contact on WhatsApp'}</span>
               </a>
             </div>
-
           </div>
 
-          {/* Right Column: Visual Storytelling */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-[#E2E8F0] bg-white shadow-xl transition-all duration-300 group">
-              
-              <div className="relative aspect-4/3 sm:aspect-5/4 overflow-hidden bg-[#F5FAFC]">
-                <OptimizedImage
-                  src={storyImage}
-                  alt="SUNVILOZ Clean & Care professional cleaning team at work in Dhaka"
-                  width={1200}
-                  height={960}
-                  aspectRatio="4/3"
-                  className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-700"
-                />
-                
-                <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md px-3.5 py-1.5 rounded-lg border border-[#E2E8F0] flex items-center gap-2 text-xs font-bold text-[#123047] shadow-sm">
-                  <span className="w-2 h-2 rounded-full bg-[#0D9488]" aria-hidden="true" />
-                  <span>Professional Cleaning Solutions</span>
+          {/* Right Column: Admin-Managed Founder / Team Photo Card (Hidden if no photo published) */}
+          {showOwnerPhoto && (
+            <div className="lg:col-span-5">
+              <div className="bg-white rounded-xl border border-[#E2E8F0] p-4 sm:p-5 shadow-xs space-y-4">
+                <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border border-[#E2E8F0] bg-[#F5FAFC]">
+                  <img
+                    src={ownerPhotoUrl}
+                    alt={
+                      ownerName
+                        ? lang === 'bn'
+                          ? `${ownerName} — সানভিলোজ ক্লিন কেয়ার`
+                          : `${ownerName} — Sunviloz Clean Care`
+                        : lang === 'bn'
+                          ? 'সানভিলোজ ক্লিন কেয়ার টিম ছবি'
+                          : 'Sunviloz Clean Care founder or team photo'
+                    }
+                    width={600}
+                    height={450}
+                    loading="lazy"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    onError={() => setOwnerPhotoFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
                 </div>
 
-                <div className="absolute bottom-4 left-4 right-4 text-xs">
-                  <div className="p-3.5 rounded-xl bg-white/95 backdrop-blur-md border border-[#E2E8F0] shadow-md space-y-1">
-                    <p className="text-[#123047] font-bold text-xs flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#0D9488]" aria-hidden="true" />
-                      <span>{lang === 'bn' ? 'পেশাদার সরঞ্জাম ও দায়িত্বশীল টিম' : 'Dedicated Team & Modern Equipment'}</span>
-                    </p>
-                    <p className="text-[11px] text-[#64748B]">
-                      {lang === 'bn' 
-                        ? 'ঢাকা শহরের আবাসিক ও বাণিজ্যিক প্রাঙ্গণে নির্ভরযোগ্য পরিচ্ছন্নতা সেবা।' 
-                        : 'Serving residential and commercial properties throughout Dhaka metro.'}
-                    </p>
+                {hasOwnerCaption && (
+                  <div className="space-y-1.5">
+                    {ownerName && (
+                      <h3 className="text-base font-bold text-[#123047]">
+                        {ownerName}
+                      </h3>
+                    )}
+                    {ownerRole && (
+                      <p className="text-xs font-semibold text-[#0F766E]">
+                        {ownerRole}
+                      </p>
+                    )}
+                    {ownerPromise && (
+                      <p className="text-sm text-[#475569] leading-[1.7] pt-1">
+                        {ownerPromise}
+                      </p>
+                    )}
                   </div>
-                </div>
+                )}
               </div>
-
             </div>
-          </div>
-
+          )}
         </div>
 
-        {/* Brand Highlights: 3 Compact Minimalist Items */}
-        <div className="mt-12 sm:mt-16 pt-8 border-t border-[#E2E8F0] grid grid-cols-1 md:grid-cols-3 gap-5">
-          
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488]/40 shadow-sm transition-all flex items-start gap-4">
-            <div className="w-10 h-10 rounded-xl bg-[#E8F5F3] text-[#0D9488] flex items-center justify-center shrink-0">
-              <Calendar className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-sm sm:text-base font-bold text-[#123047]">
-                {lang === 'bn' ? '২০২০ থেকে যাত্রা' : 'Journey Since 2020'}
-              </h4>
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                {lang === 'bn' ? 'গ্রাহককেন্দ্রিক ক্লিনিং সেবার যাত্রা।' : 'A steady journey focused on customer-first service.'}
-              </p>
-            </div>
-          </div>
+        {/* Part 2: After-Service Proof ("কাজ শেষে আপনি যা পাবেন") */}
+        <div className="bg-white rounded-xl border border-[#E2E8F0] p-6 sm:p-8 shadow-xs">
+          <div className="space-y-4">
+            <h3 className="text-xl sm:text-2xl font-extrabold text-[#123047]">
+              {lang === 'bn'
+                ? 'কাজ শেষে আপনি যা পাবেন'
+                : 'What You Receive After Service'}
+            </h3>
+            <p className="text-sm sm:text-base text-[#475569] leading-[1.7] max-w-3xl">
+              {lang === 'bn'
+                ? 'প্রতিটি ট্যাংক পরিষ্কার শেষ হওয়ার পর স্বচ্ছতা ও নথিপত্রের জন্য গ্রাহককে নিচের তিনটি বিষয় প্রদান করা হয়।'
+                : 'For transparency and building maintenance records, every completed tank cleaning includes the following:'}
+            </p>
 
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488]/40 shadow-sm transition-all flex items-start gap-4">
-            <div className="w-10 h-10 rounded-xl bg-[#E8F5F3] text-[#0D9488] flex items-center justify-center shrink-0">
-              <Layers className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-sm sm:text-base font-bold text-[#123047]">
-                {lang === 'bn' ? 'বিভিন্ন ক্লিনিং সমাধান' : 'Versatile Cleaning Solutions'}
-              </h4>
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                {lang === 'bn' ? 'বাসা, অফিস ও বাণিজ্যিক স্থাপনার জন্য বিভিন্ন সেবা।' : 'Tailored cleaning for homes, offices, and commercial spaces.'}
-              </p>
-            </div>
+            <ul className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+              <li className="flex items-start gap-3 p-4 rounded-lg bg-[#F5FAFC] border border-[#E2E8F0] text-sm sm:text-base text-[#123047] font-medium">
+                <CheckCircle2 className="w-5 h-5 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {lang === 'bn'
+                    ? 'WhatsApp-এ পরিষ্কারের আগের ও পরের ছবি'
+                    : 'Before and after cleaning photos sent via WhatsApp'}
+                </span>
+              </li>
+              <li className="flex items-start gap-3 p-4 rounded-lg bg-[#F5FAFC] border border-[#E2E8F0] text-sm sm:text-base text-[#123047] font-medium">
+                <CheckCircle2 className="w-5 h-5 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {lang === 'bn'
+                    ? 'সানভিলোজের কাজ সম্পন্নের সনদপত্র (সার্ভিস সার্টিফিকেট)'
+                    : 'A Sunviloz cleaning completion certificate for your building record'}
+                </span>
+              </li>
+              <li className="flex items-start gap-3 p-4 rounded-lg bg-[#F5FAFC] border border-[#E2E8F0] text-sm sm:text-base text-[#123047] font-medium">
+                <CheckCircle2 className="w-5 h-5 text-[#0F766E] shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {lang === 'bn'
+                    ? 'পরবর্তী পরিষ্কারের সময় ও ট্যাংক রক্ষণাবেক্ষণের পরামর্শ'
+                    : 'Advice on your next cleaning interval and tank upkeep'}
+                </span>
+              </li>
+            </ul>
           </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488]/40 shadow-sm transition-all flex items-start gap-4">
-            <div className="w-10 h-10 rounded-xl bg-[#E8F5F3] text-[#0D9488] flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="text-sm sm:text-base font-bold text-[#123047]">
-                {lang === 'bn' ? 'যত্ন ও স্বচ্ছ যোগাযোগ' : 'Care & Clear Communication'}
-              </h4>
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                {lang === 'bn' ? 'সেবার পরিধি, মূল্য এবং সময়সূচি সম্পর্কে পরিষ্কারভাবে যোগাযোগের অঙ্গীকার।' : 'Transparent scoping, clear pricing, and clear scheduling commitments.'}
-              </p>
-            </div>
-          </div>
-
         </div>
-
       </div>
     </section>
   );

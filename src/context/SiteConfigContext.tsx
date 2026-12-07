@@ -21,7 +21,7 @@ import {
   SITE_CONFIG_EVENT 
 } from '../utils/siteConfigStore';
 import { CENTRAL_IMAGES_EVENT } from '../services/imageSyncService';
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
+import { isSupabaseConfigured } from '../utils/supabaseConfig';
 import { FaqItem, ProcessStep, ReviewItem, AreaInfo } from '../types';
 
 interface SiteConfigContextType {
@@ -92,10 +92,16 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     // 3. Supabase Realtime subscription for cross-browser, cross-device instant sync
     // Polite 2-second deferral allows critical LCP paint and font rendering to finish first
+    // and avoids eagerly loading @supabase/supabase-js in the entry bundle
     let channel: any = null;
-    const realtimeTimer = setTimeout(() => {
-      if (isSupabaseConfigured() && typeof window !== 'undefined') {
+    let supabaseRef: any = null;
+    let disposed = false;
+    const realtimeTimer = setTimeout(async () => {
+      if (isSupabaseConfigured() && typeof window !== 'undefined' && !disposed) {
         try {
+          const { supabase } = await import('../utils/supabaseClient');
+          if (disposed) return;
+          supabaseRef = supabase;
           channel = supabase
             .channel('realtime:site_settings')
             .on(
@@ -116,11 +122,12 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }, 2000);
 
     return () => {
+      disposed = true;
       clearTimeout(realtimeTimer);
       window.removeEventListener(SITE_CONFIG_EVENT, handleConfigChange);
       window.removeEventListener(CENTRAL_IMAGES_EVENT, handleCentralImagesChange);
-      if (channel) {
-        supabase.removeChannel(channel);
+      if (channel && supabaseRef) {
+        supabaseRef.removeChannel(channel);
       }
     };
   }, []);
@@ -256,12 +263,24 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const updateSiteImages = (updates: Partial<NonNullable<FullSiteConfig['images']>>) => {
     const currentImages = config.images || {
+      heroTeamPhoto: '',
+      heroSlide1: '',
+      heroSlide2: '',
+      heroSlide3: '',
+      heroSlide4: '',
+      heroSlide5: '',
+      heroSlide6: '',
       heroPoster: '',
-      heroBg: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-      aboutStoryImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
-      popularTankImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-      popularUndergroundImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png',
-      popularPipelineImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg'
+      heroBg: '',
+      aboutStoryImage: '',
+      ownerPhoto: '',
+      teamUniformPhoto: '',
+      teamIdCardPhoto: '',
+      teamSafetyGearPhoto: '',
+      sampleCertificateImage: '',
+      popularTankImage: '',
+      popularUndergroundImage: '',
+      popularPipelineImage: ''
     };
     const updatedImages = { ...currentImages, ...updates };
     const updated: FullSiteConfig = {
@@ -278,12 +297,24 @@ export const SiteConfigProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   );
 
   const imagesValue = config.images || {
+    heroTeamPhoto: '',
+    heroSlide1: '',
+    heroSlide2: '',
+    heroSlide3: '',
+    heroSlide4: '',
+    heroSlide5: '',
+    heroSlide6: '',
     heroPoster: '',
-    heroBg: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-    aboutStoryImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
-    popularTankImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-    popularUndergroundImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png',
-    popularPipelineImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg'
+    heroBg: '',
+    aboutStoryImage: '',
+    ownerPhoto: '',
+    teamUniformPhoto: '',
+    teamIdCardPhoto: '',
+    teamSafetyGearPhoto: '',
+    sampleCertificateImage: '',
+    popularTankImage: '',
+    popularUndergroundImage: '',
+    popularPipelineImage: ''
   };
 
   return (

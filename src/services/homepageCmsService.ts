@@ -1,6 +1,7 @@
 import { HomepageSection, HomepageSectionItem, BuiltinSectionType, CustomSectionTemplate, HomepageRevisionMetadata, CachedHomepagePayload } from '../types/homepageCms';
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
+import { isSupabaseConfigured } from '../utils/supabaseConfig';
 import { safeGetItem, safeSetItem, safeRemoveItem } from '../utils/safeLocalStorage';
+const getSupabaseClient = async () => (await import('../utils/supabaseClient')).supabase;
 import { extractYouTubeId } from '../utils/youtube';
 import { PUBLISHED_HOMEPAGE_SECTIONS, PUBLISHED_HOMEPAGE_REVISION } from '../data/publishedHomepageSnapshot';
 
@@ -325,6 +326,7 @@ export async function getHomepageSectionsWithRevision(): Promise<{
 
     // Fetch authoritative data from Supabase Database
     if (isSupabaseConfigured()) {
+      const supabase = await getSupabaseClient();
       try {
         const { data, error } = await supabase
           .from('homepage_sections')
@@ -568,6 +570,7 @@ export async function saveHomepageSection(section: HomepageSection): Promise<boo
     };
 
     // Step 1: Execute Supabase Database update with .select() to verify affected rows
+    const supabase = await getSupabaseClient();
     const { data: updateData, error: updateError } = await supabase
       .from('homepage_sections')
       .update(payload)
@@ -758,6 +761,7 @@ export async function reorderHomepageSections(sections: HomepageSection[]): Prom
       updated_at: sec.updatedAt
     }));
 
+    const supabase = await getSupabaseClient();
     const { error } = await supabase
       .from('homepage_sections')
       .upsert(updates, { onConflict: 'id' });
@@ -812,6 +816,7 @@ export async function deleteHomepageSection(id: string): Promise<boolean> {
     const currentData = await getHomepageSectionsWithRevision();
     const filtered = currentData.sections.filter(s => s.id !== id);
 
+    const supabase = await getSupabaseClient();
     const { error } = await supabase
       .from('homepage_sections')
       .delete()

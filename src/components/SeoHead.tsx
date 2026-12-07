@@ -189,7 +189,7 @@ export const SeoHead: React.FC<SeoProps> = ({
         'Professional water tank cleaning and pipeline flushing service in Dhaka, Narayanganj, Gazipur and Savar for overhead and underground water storage tanks.',
       url: baseOrigin,
       telephone: authoritativePhoneE164,
-      email: business.email || 'sunvilozltd@gmail.com',
+      email: business.email || BUSINESS_CONFIG.email,
       image: OFFICIAL_LOGO_URL,
       logo: OFFICIAL_LOGO_URL,
       contactPoint: {

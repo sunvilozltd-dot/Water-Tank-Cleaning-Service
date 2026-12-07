@@ -35,21 +35,24 @@ CREATE TABLE IF NOT EXISTS public.admin_users (
 
 ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
 
-CREATE OR REPLACE FUNCTION public.is_admin(uid UUID DEFAULT auth.uid())
+CREATE OR REPLACE FUNCTION public.is_admin(user_id uuid)
 RETURNS BOOLEAN
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, pg_temp
 AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.admin_users
-    WHERE id = uid
+    WHERE id = user_id
       AND is_active = true
       AND role IN ('super_admin', 'admin', 'manager', 'editor')
   );
 $$;
+
+REVOKE EXECUTE ON FUNCTION public.is_admin(uuid) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.is_admin(uuid) TO authenticated;
 
 -- ------------------------------------------------------------------------------
 -- 1. SITE SETTINGS (Master config, contacts, hero, public SEO overrides)

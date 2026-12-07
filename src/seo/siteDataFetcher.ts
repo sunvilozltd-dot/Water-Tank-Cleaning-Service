@@ -225,6 +225,8 @@ export interface LiveSeoDataset {
     serviceImages: Record<string, string>;
     siteImages: Record<string, string>;
     heroVideos: Record<string, string>;
+    heroSlides?: any[];
+    heroSlidesManaged?: boolean;
   } | null;
   status: FetchStatusFlags;
 }
@@ -234,6 +236,121 @@ export interface FetchLiveSeoOptions {
   cacheLastKnownGood?: boolean;
   queryTimeoutMs?: number;
   bypassRemoteLkg?: boolean;
+  /** Optional route-scoped subset of slices to query instead of all tables */
+  slices?: SeoSliceName[];
+  /** Whether to query public_customer_reviews (default: true when slices omitted, false unless requested) */
+  includePublicReviews?: boolean;
+}
+
+export interface SupabaseEnvValidation {
+  configured: boolean;
+  missing: string[];
+  message?: string;
+}
+
+const ALL_SEO_SLICES: SeoSliceName[] = [
+  'siteSettings',
+  'zones',
+  'areas',
+  'services',
+  'blogPosts',
+  'caseStudies',
+  'redirects',
+  'homepageSections',
+  'imageRegistry',
+  'servicesFaqs'
+];
+
+/**
+ * Determines the minimal set of Supabase slices needed to SSR-render a given pathname.
+ * Always includes `siteSettings` and `redirects` so branding, contact config, and redirect rules
+ * remain authoritative on every route while avoiding unnecessary table queries.
+ */
+export function getRequiredSlicesForPath(pathname: string): {
+  slices: SeoSliceName[];
+  includePublicReviews: boolean;
+} {
+  const clean =
+    '/' +
+    String(pathname || '/')
+      .split('?')[0]
+      .split('#')[0]
+      .trim()
+      .replace(/^\/+|\/+$/g, '');
+  const normalized = clean === '/' ? '/' : clean.toLowerCase();
+
+  if (normalized === '/') {
+    return {
+      slices: [
+        'siteSettings',
+        'redirects',
+        'homepageSections',
+        'imageRegistry',
+        'services',
+        'zones',
+        'areas',
+        'caseStudies',
+        'servicesFaqs',
+        'blogPosts'
+      ],
+      includePublicReviews: false
+    };
+  }
+
+  if (normalized === '/services' || normalized.startsWith('/services/')) {
+    return {
+      slices: ['siteSettings', 'redirects', 'services', 'imageRegistry', 'servicesFaqs'],
+      includePublicReviews: false
+    };
+  }
+
+  if (normalized === '/service-areas' || normalized.startsWith('/service-areas/')) {
+    return {
+      slices: ['siteSettings', 'redirects', 'zones', 'areas'],
+      includePublicReviews: false
+    };
+  }
+
+  if (normalized === '/blog' || normalized.startsWith('/blog/')) {
+    return {
+      slices: ['siteSettings', 'redirects', 'blogPosts'],
+      includePublicReviews: false
+    };
+  }
+
+  if (normalized === '/portfolio' || normalized.startsWith('/portfolio/')) {
+    return {
+      slices: ['siteSettings', 'redirects', 'caseStudies'],
+      includePublicReviews: false
+    };
+  }
+
+  if (normalized === '/reviews') {
+    return {
+      slices: ['siteSettings', 'redirects'],
+      includePublicReviews: true
+    };
+  }
+
+  if (normalized === '/faq') {
+    return {
+      slices: ['siteSettings', 'redirects', 'servicesFaqs'],
+      includePublicReviews: false
+    };
+  }
+
+  if (normalized === '/get-quote') {
+    return {
+      slices: ['siteSettings', 'redirects', 'services'],
+      includePublicReviews: false
+    };
+  }
+
+  // Static pages (/privacy-policy, /terms, /contact, /about, or unknown paths)
+  return {
+    slices: ['siteSettings', 'redirects'],
+    includePublicReviews: false
+  };
 }
 
 const DEFAULT_QUERY_TIMEOUT_MS = 6000;
@@ -668,45 +785,66 @@ async function safeQuery<T = any>(
   }
 }
 
-export function createServerSupabaseClient(): { client: SupabaseClient | null; configured: boolean } {
-  const url = String(
-    typeof process !== 'undefined' && process.env
-      ? process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''
-      : ''
-  ).trim();
-
-  // Prefer server service role key when running strictly on the server (API routes / build)
-  const serverRoleKey =
-    typeof process !== 'undefined' && process.env
-      ? String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
-      : '';
-
-  const anonKey = String(
-    typeof process !== 'undefined' && process.env
-      ? process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
-      : ''
-  ).trim();
-
+export function validateSupabaseEnvConfig(
+  env: Record<string, string | undefined> | undefined = typeof process !== 'undefined' ? process.env : undefined
+): SupabaseEnvValidation {
+  const url = String(env?.SUPABASE_URL || env?.VITE_SUPABASE_URL || '').trim();
+  const serverRoleKey = String(env?.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const anonKey = String(env?.SUPABASE_ANON_KEY || env?.VITE_SUPABASE_ANON_KEY || '').trim();
   const key = serverRoleKey || anonKey;
   const lowerUrl = url.toLowerCase();
-  const configured = Boolean(
-    url &&
-      key &&
-      url.startsWith('https://') &&
-      !lowerUrl.includes('your-project') &&
-      !lowerUrl.includes('placeholder') &&
-      !lowerUrl.includes('unconfigured.invalid')
-  );
+  const lowerKey = key.toLowerCase();
 
-  if (!configured) {
-    return { client: null, configured: false };
+  const missing: string[] = [];
+  const urlInvalid =
+    !url ||
+    !url.startsWith('https://') ||
+    lowerUrl.includes('your-project') ||
+    lowerUrl.includes('placeholder') ||
+    lowerUrl.includes('unconfigured.invalid');
+  if (urlInvalid) {
+    missing.push('SUPABASE_URL (or VITE_SUPABASE_URL)');
   }
+
+  const keyInvalid =
+    !key ||
+    lowerKey.includes('placeholder') ||
+    lowerKey.includes('unconfigured');
+  if (keyInvalid) {
+    missing.push('SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY (or VITE_SUPABASE_ANON_KEY)');
+  }
+
+  if (missing.length > 0) {
+    return {
+      configured: false,
+      missing,
+      message: `Missing or invalid Supabase environment variables: ${missing.join(', ')}`
+    };
+  }
+
+  return { configured: true, missing: [] };
+}
+
+export function createServerSupabaseClient(): {
+  client: SupabaseClient | null;
+  configured: boolean;
+  validation: SupabaseEnvValidation;
+} {
+  const validation = validateSupabaseEnvConfig();
+  if (!validation.configured) {
+    return { client: null, configured: false, validation };
+  }
+
+  const url = String(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
+  const serverRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const anonKey = String(process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  const key = serverRoleKey || anonKey;
 
   const client = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false }
   });
 
-  return { client, configured: true };
+  return { client, configured: true, validation };
 }
 
 function normalizeCoreServiceSlug(rawSlug: string): string {
@@ -1074,10 +1212,19 @@ export async function fetchLiveSeoDataset(
   customClient?: SupabaseClient,
   options: FetchLiveSeoOptions = {}
 ): Promise<LiveSeoDataset> {
-  const resolved = customClient ? { client: customClient, configured: true } : createServerSupabaseClient();
+  const resolved = customClient
+    ? { client: customClient, configured: true, validation: { configured: true, missing: [] as string[] } }
+    : createServerSupabaseClient();
   const db = resolved.client;
   const useLastKnownGood = options.useLastKnownGood ?? !customClient;
   const cacheLastKnownGood = options.cacheLastKnownGood ?? !customClient;
+  const requestedSlices = new Set<SeoSliceName>(
+    options.slices && options.slices.length > 0 ? options.slices : ALL_SEO_SLICES
+  );
+  const isFullFetch = ALL_SEO_SLICES.every(s => requestedSlices.has(s));
+  const shouldFetchReviews =
+    options.includePublicReviews !== undefined ? options.includePublicReviews : isFullFetch;
+
   const envTimeout =
     typeof process !== 'undefined' && process.env
       ? Number(process.env.SUPABASE_QUERY_TIMEOUT_MS || 0)
@@ -1138,7 +1285,9 @@ export async function fetchLiveSeoDataset(
   };
 
   if (!resolved.configured || !db) {
-    const unconfiguredMsg = 'Supabase environment variables (SUPABASE_URL/VITE_SUPABASE_URL and key) are not configured';
+    const unconfiguredMsg =
+      resolved.validation?.message ||
+      'Supabase environment variables (SUPABASE_URL/VITE_SUPABASE_URL and key) are not configured';
     status.errors.push(unconfiguredMsg);
     for (const key of Object.keys(sliceDetails) as SeoSliceName[]) {
       sliceDetails[key] = { ok: false, errorKind: 'unconfigured', errorMessage: unconfiguredMsg };
@@ -1146,64 +1295,90 @@ export async function fetchLiveSeoDataset(
     return dataset;
   }
 
+  const skippedResult = <T = any>() =>
+    Promise.resolve<{ data: T | null; error: { kind: SliceErrorKind; message: string } | null }>({
+      data: null,
+      error: null
+    });
+
   const [siteRes, zonesRes, areasRes, srvRes, blogRes, caseRes, redirRes, homeRes, imgRegRes, faqRes, publicReviewsList] = await Promise.all([
-    safeQuery(db.from('site_settings').select('config, updated_at').eq('id', 'primary').maybeSingle(), queryTimeoutMs),
-    safeQuery(
-      db
-        .from('service_zones')
-        .select('id, slug, name_en, name_bn, summary_en, summary_bn, featured_slug, places_text, published_data, updated_at, published_at, sort_order, is_visible, status, version')
-        .eq('is_visible', true)
-        .eq('status', 'published')
-        .order('sort_order', { ascending: true }),
-      queryTimeoutMs
-    ),
-    safeQuery(
-      db
-        .from('zone_areas')
-        .select('*')
-        .eq('is_visible', true)
-        .eq('status', 'published')
-        .order('sort_order', { ascending: true }),
-      queryTimeoutMs
-    ),
-    safeQuery(
-      db
-        .from('services')
-        .select('*')
-        .eq('is_active', true)
-        .order('display_order', { ascending: true }),
-      queryTimeoutMs
-    ),
-    safeQuery(
-      db
-        .from('blog_posts')
-        .select('id, slug, title, title_bn, excerpt, excerpt_bn, content, content_bn, image_url, author, category, category_bn, read_time, read_time_bn, featured, published_at, updated_at, published, seo')
-        .eq('published', true)
-        .order('published_at', { ascending: false }),
-      queryTimeoutMs
-    ),
-    safeQuery(
-      db
-        .from('portfolio_projects')
-        .select('*')
-        .eq('customer_consent_granted', true)
-        .order('service_date', { ascending: false }),
-      queryTimeoutMs
-    ),
-    safeQuery(
-      db.from('url_redirects').select('id, from_path, to_path, status_code, is_active').eq('is_active', true),
-      queryTimeoutMs
-    ),
-    safeQuery(
-      db.from('homepage_sections').select('*').eq('is_enabled', true).order('sort_order', { ascending: true }),
-      queryTimeoutMs
-    ),
-    safeQuery(db.from('image_registry').select('*').eq('id', 'primary').maybeSingle(), queryTimeoutMs),
-    safeQuery(
-      db.from('services_faqs').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-      queryTimeoutMs
-    ),
-    fetchTextOnlyPublicReviews(db, queryTimeoutMs)
+    requestedSlices.has('siteSettings')
+      ? safeQuery(db.from('site_settings').select('config, updated_at').eq('id', 'primary').maybeSingle(), queryTimeoutMs)
+      : skippedResult(),
+    requestedSlices.has('zones')
+      ? safeQuery(
+          db
+            .from('service_zones')
+            .select('id, slug, name_en, name_bn, summary_en, summary_bn, featured_slug, places_text, published_data, updated_at, published_at, sort_order, is_visible, status, version')
+            .eq('is_visible', true)
+            .eq('status', 'published')
+            .order('sort_order', { ascending: true }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('areas')
+      ? safeQuery(
+          db
+            .from('zone_areas')
+            .select('*')
+            .eq('is_visible', true)
+            .eq('status', 'published')
+            .order('sort_order', { ascending: true }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('services')
+      ? safeQuery(
+          db
+            .from('services')
+            .select('*')
+            .eq('is_active', true)
+            .order('display_order', { ascending: true }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('blogPosts')
+      ? safeQuery(
+          db
+            .from('blog_posts')
+            .select('id, slug, title, title_bn, excerpt, excerpt_bn, content, content_bn, image_url, author, category, category_bn, read_time, read_time_bn, featured, published_at, updated_at, published, seo')
+            .eq('published', true)
+            .order('published_at', { ascending: false }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('caseStudies')
+      ? safeQuery(
+          db
+            .from('portfolio_projects')
+            .select('*')
+            .eq('customer_consent_granted', true)
+            .order('service_date', { ascending: false }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('redirects')
+      ? safeQuery(
+          db.from('url_redirects').select('id, from_path, to_path, status_code, is_active').eq('is_active', true),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('homepageSections')
+      ? safeQuery(
+          db.from('homepage_sections').select('*').eq('is_enabled', true).order('sort_order', { ascending: true }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    requestedSlices.has('imageRegistry')
+      ? safeQuery(db.from('image_registry').select('*').eq('id', 'primary').maybeSingle(), queryTimeoutMs)
+      : skippedResult(),
+    requestedSlices.has('servicesFaqs')
+      ? safeQuery(
+          db.from('services_faqs').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+          queryTimeoutMs
+        )
+      : skippedResult(),
+    shouldFetchReviews ? fetchTextOnlyPublicReviews(db, queryTimeoutMs) : Promise.resolve([])
   ]);
 
   dataset.publicReviews = publicReviewsList;
@@ -1246,7 +1421,9 @@ export async function fetchLiveSeoDataset(
 
   let anyFreshSuccess = false;
 
-  if (siteRes.error) {
+  if (!requestedSlices.has('siteSettings')) {
+    // Skipped for this route
+  } else if (siteRes.error) {
     status.errors.push(`site_settings [${siteRes.error.kind}]: ${siteRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.siteSettings, nowMs));
     sliceDetails.siteSettings = {
@@ -1276,7 +1453,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (zonesRes.error) {
+  if (!requestedSlices.has('zones')) {
+    // Skipped for this route
+  } else if (zonesRes.error) {
     status.errors.push(`service_zones [${zonesRes.error.kind}]: ${zonesRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.zones, nowMs));
     sliceDetails.zones = {
@@ -1300,7 +1479,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (areasRes.error) {
+  if (!requestedSlices.has('areas')) {
+    // Skipped for this route
+  } else if (areasRes.error) {
     status.errors.push(`zone_areas [${areasRes.error.kind}]: ${areasRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.areas, nowMs));
     sliceDetails.areas = {
@@ -1326,7 +1507,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (srvRes.error) {
+  if (!requestedSlices.has('services')) {
+    // Skipped for this route
+  } else if (srvRes.error) {
     status.errors.push(`services [${srvRes.error.kind}]: ${srvRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.services, nowMs));
     sliceDetails.services = {
@@ -1350,7 +1533,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (blogRes.error) {
+  if (!requestedSlices.has('blogPosts')) {
+    // Skipped for this route
+  } else if (blogRes.error) {
     status.errors.push(`blog_posts [${blogRes.error.kind}]: ${blogRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.blogPosts, nowMs));
     sliceDetails.blogPosts = {
@@ -1374,7 +1559,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (caseRes.error) {
+  if (!requestedSlices.has('caseStudies')) {
+    // Skipped for this route
+  } else if (caseRes.error) {
     status.errors.push(`portfolio_projects [${caseRes.error.kind}]: ${caseRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.caseStudies, nowMs));
     sliceDetails.caseStudies = {
@@ -1404,7 +1591,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (redirRes.error) {
+  if (!requestedSlices.has('redirects')) {
+    // Skipped for this route
+  } else if (redirRes.error) {
     status.errors.push(`url_redirects [${redirRes.error.kind}]: ${redirRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.redirects, nowMs));
     sliceDetails.redirects = {
@@ -1436,7 +1625,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (homeRes.error) {
+  if (!requestedSlices.has('homepageSections')) {
+    // Skipped for this route
+  } else if (homeRes.error) {
     status.errors.push(`homepage_sections [${homeRes.error.kind}]: ${homeRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.homepageSections, nowMs));
     sliceDetails.homepageSections = {
@@ -1477,7 +1668,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (faqRes.error) {
+  if (!requestedSlices.has('servicesFaqs')) {
+    // Skipped for this route
+  } else if (faqRes.error) {
     status.errors.push(`services_faqs [${faqRes.error.kind}]: ${faqRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.servicesFaqs, nowMs));
     sliceDetails.servicesFaqs = {
@@ -1503,7 +1696,9 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  if (imgRegRes.error) {
+  if (!requestedSlices.has('imageRegistry')) {
+    // Skipped for this route
+  } else if (imgRegRes.error) {
     status.errors.push(`image_registry [${imgRegRes.error.kind}]: ${imgRegRes.error.message}`);
     const usedLkg = Boolean(useLastKnownGood && isFreshLkg(lastKnownGoodStore.imageRegistry, nowMs));
     sliceDetails.imageRegistry = {
@@ -1527,7 +1722,11 @@ export async function fetchLiveSeoDataset(
         updatedAt: regData.updated_at,
         serviceImages: regData.service_images || {},
         siteImages: regData.site_images || {},
-        heroVideos: regData.hero_videos || {}
+        heroVideos: regData.hero_videos || {},
+        ...(Array.isArray(regData.hero_slides) ? { heroSlides: regData.hero_slides } : {}),
+        ...(typeof regData.hero_slides_managed === 'boolean'
+          ? { heroSlidesManaged: regData.hero_slides_managed }
+          : {})
       };
     }
     sliceDetails.imageRegistry = { ok: true, count: dataset.imageRegistry ? 1 : 0 };
@@ -1539,23 +1738,37 @@ export async function fetchLiveSeoDataset(
     }
   }
 
-  // Graceful imageRegistry fallback from homepage_sections sec-hero when table row is absent
-  if (!dataset.imageRegistry && dataset.homepageSections.length > 0) {
+  // Graceful imageRegistry fallback / heroSlides enrichment from homepage_sections sec-hero
+  if (dataset.homepageSections.length > 0) {
     const heroRow = dataset.homepageSections.find((r: any) => r.id === 'sec-hero' || r.section_key === 'hero');
     const secSiteImages = heroRow?.settings?.siteImages || heroRow?.content?.siteImages || {};
     const secServiceImages = heroRow?.settings?.serviceImages || heroRow?.content?.serviceImages || {};
     const secHeroVideos = heroRow?.settings?.heroVideos || heroRow?.content?.heroVideos || {};
-    if (
-      Object.keys(secSiteImages).length > 0 ||
-      Object.keys(secServiceImages).length > 0 ||
-      Object.keys(secHeroVideos).length > 0
-    ) {
+    const secHeroSlides = heroRow?.settings?.heroSlides ?? heroRow?.content?.heroSlides;
+    const secHeroManaged = heroRow?.settings?.heroSlidesManaged ?? heroRow?.content?.heroSlidesManaged;
+
+    if (!dataset.imageRegistry) {
+      if (
+        Object.keys(secSiteImages).length > 0 ||
+        Object.keys(secServiceImages).length > 0 ||
+        Object.keys(secHeroVideos).length > 0 ||
+        Array.isArray(secHeroSlides)
+      ) {
+        dataset.imageRegistry = {
+          version: Number(heroRow?.settings?.version || heroRow?.content?.version || 1),
+          updatedAt: heroRow?.updated_at || undefined,
+          serviceImages: secServiceImages,
+          siteImages: secSiteImages,
+          heroVideos: secHeroVideos,
+          ...(Array.isArray(secHeroSlides) ? { heroSlides: secHeroSlides } : {}),
+          ...(typeof secHeroManaged === 'boolean' ? { heroSlidesManaged: secHeroManaged } : {})
+        };
+      }
+    } else if (!Array.isArray(dataset.imageRegistry.heroSlides) && Array.isArray(secHeroSlides)) {
       dataset.imageRegistry = {
-        version: Number(heroRow?.settings?.version || heroRow?.content?.version || 1),
-        updatedAt: heroRow?.updated_at || undefined,
-        serviceImages: secServiceImages,
-        siteImages: secSiteImages,
-        heroVideos: secHeroVideos
+        ...dataset.imageRegistry,
+        heroSlides: secHeroSlides,
+        ...(typeof secHeroManaged === 'boolean' ? { heroSlidesManaged: secHeroManaged } : {})
       };
     }
   }
@@ -1585,7 +1798,8 @@ export async function fetchLiveSeoDataset(
       lastKnownGoodStore.revision = remoteVersion?.revision || `rev-init-${nowMs}`;
     }
     writeLkgToDisk(lastKnownGoodStore);
-    if (!anyFailed && !options.bypassRemoteLkg) {
+    // Only write remote durable LKG snapshot when a full dataset was freshly fetched
+    if (isFullFetch && !anyFailed && !options.bypassRemoteLkg) {
       await persistLkgSnapshotToStorage(db, lastKnownGoodStore, { nowMs });
     }
   }

@@ -1,7 +1,8 @@
 /**
  * Client-side image compression and resizing utility.
- * Compresses uploaded images using HTML5 Canvas to ensure they are lightweight
- * (typically under 40KB), crystal-clear, and preserve transparency for PNG/SVG/WebP logos.
+ * Compresses uploaded raster images using HTML5 Canvas into lightweight WebP
+ * (when supported by the browser, falling back cleanly to JPEG/PNG) while
+ * preserving transparency for PNG/SVG/WebP logos.
  */
 
 export interface CompressOptions {
@@ -10,11 +11,32 @@ export interface CompressOptions {
   quality?: number;
   format?: 'image/jpeg' | 'image/webp' | 'image/png';
   preserveTransparency?: boolean;
+  maxTargetChars?: number;
+}
+
+let cachedWebpSupport: boolean | null = null;
+
+export function supportsWebpEncoding(): boolean {
+  if (cachedWebpSupport !== null) return cachedWebpSupport;
+  if (typeof document === 'undefined') {
+    cachedWebpSupport = false;
+    return false;
+  }
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 2;
+    const dataUrl = canvas.toDataURL('image/webp');
+    cachedWebpSupport = dataUrl.startsWith('data:image/webp');
+  } catch {
+    cachedWebpSupport = false;
+  }
+  return cachedWebpSupport;
 }
 
 /**
- * Compresses an image file (PNG, JPG, WebP, SVG) to a lightweight Base64 Data URL.
- * Preserves transparency for PNG/WebP/SVG logos!
+ * Compresses an image file (PNG, JPG, WebP, AVIF, SVG) to an optimized Data URL.
+ * Prefers WebP for raster photographs when supported to minimize payload size.
  */
 export async function compressImageFile(
   file: File,
@@ -35,11 +57,21 @@ export async function compressImageFile(
     });
   }
 
+  const canEncodeWebp = supportsWebpEncoding();
+  const defaultFormat: 'image/jpeg' | 'image/webp' | 'image/png' = shouldPreserveTransparency
+    ? canEncodeWebp && !isPng
+      ? 'image/webp'
+      : 'image/png'
+    : canEncodeWebp
+    ? 'image/webp'
+    : 'image/jpeg';
+
   const {
     maxWidth = 900,
     maxHeight = 700,
-    quality = 0.75,
-    format = shouldPreserveTransparency ? (isPng ? 'image/png' : 'image/webp') : 'image/jpeg'
+    quality = 0.8,
+    format = defaultFormat,
+    maxTargetChars = 220000
   } = options;
 
   return new Promise((resolve, reject) => {
@@ -52,7 +84,6 @@ export async function compressImageFile(
     reader.onload = (event) => {
       const img = new Image();
       img.onerror = () => {
-        // Fallback to original data URL if decode fails
         resolve(event.target?.result as string);
       };
 
@@ -60,7 +91,6 @@ export async function compressImageFile(
         try {
           let { width, height } = img;
 
-          // Calculate aspect ratio scale
           if (width > maxWidth || height > maxHeight) {
             const widthRatio = maxWidth / width;
             const heightRatio = maxHeight / height;
@@ -70,7 +100,6 @@ export async function compressImageFile(
             height = Math.max(1, Math.round(height * ratio));
           }
 
-          // Offscreen Canvas
           const canvas = document.createElement('canvas');
           canvas.width = width;
           canvas.height = height;
@@ -81,33 +110,38 @@ export async function compressImageFile(
             return;
           }
 
-          // For non-transparent JPEG images only, fill white background to prevent black edges
           if (!shouldPreserveTransparency && format === 'image/jpeg') {
             ctx.fillStyle = '#FFFFFF';
             ctx.fillRect(0, 0, width, height);
           } else {
-            // Clear transparent rect for transparent PNG/WebP
             ctx.clearRect(0, 0, width, height);
           }
 
           ctx.drawImage(img, 0, 0, width, height);
 
-          // Export compressed data URL
+          let resolvedFormat = format;
           let compressedDataUrl: string;
           try {
-            compressedDataUrl = canvas.toDataURL(format, quality);
+            compressedDataUrl = canvas.toDataURL(resolvedFormat, quality);
+            if (resolvedFormat === 'image/webp' && !compressedDataUrl.startsWith('data:image/webp')) {
+              resolvedFormat = shouldPreserveTransparency ? 'image/png' : 'image/jpeg';
+              compressedDataUrl = canvas.toDataURL(resolvedFormat, quality);
+            }
           } catch {
-            compressedDataUrl = canvas.toDataURL('image/png');
+            resolvedFormat = shouldPreserveTransparency ? 'image/png' : 'image/jpeg';
+            compressedDataUrl = canvas.toDataURL(resolvedFormat, quality);
           }
 
-          // If still over 150KB for JPEG/WebP, do a second lighter pass
-          if (compressedDataUrl.length > 150000 && format !== 'image/png' && quality > 0.5) {
+          // Second lighter pass for large raster photos
+          if (compressedDataUrl.length > maxTargetChars && resolvedFormat !== 'image/png' && quality > 0.58) {
             try {
-              const lowerQualityUrl = canvas.toDataURL(format, 0.58);
-              resolve(lowerQualityUrl);
-              return;
+              const lowerQualityUrl = canvas.toDataURL(resolvedFormat, Math.max(0.62, quality - 0.14));
+              if (lowerQualityUrl.length < compressedDataUrl.length) {
+                resolve(lowerQualityUrl);
+                return;
+              }
             } catch {
-              // Ignore
+              // Keep initial compressedDataUrl
             }
           }
 

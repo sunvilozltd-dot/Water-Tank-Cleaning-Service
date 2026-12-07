@@ -747,7 +747,7 @@ export const SmartQuoteWizard: React.FC<SmartQuoteWizardProps> = ({
                 </>
               ) : (
                 <>
-                  <span>{lang === 'bn' ? 'বুকিং এগিয়ে নিন — Continue to Booking' : 'Continue to Booking'}</span>
+                  <span>{lang === 'bn' ? 'বুকিং এগিয়ে নিন' : 'Continue to Booking'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

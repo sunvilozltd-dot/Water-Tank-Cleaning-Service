@@ -3,6 +3,8 @@ import { SeoHead } from '../components/SeoHead';
 import { Breadcrumbs } from '../components/Breadcrumbs';
 import { ShieldCheck, Lock } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useSiteConfig } from '../context/SiteConfigContext';
+import { SUNVILOZ_BUSINESS_CONFIG } from '../config/businessConfig';
 
 interface PrivacyPolicyPageProps {
   onNavigate?: (path: string) => void;
@@ -10,6 +12,9 @@ interface PrivacyPolicyPageProps {
 
 export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onNavigate }) => {
   const { lang } = useLanguage();
+  const { business } = useSiteConfig();
+  const contactEmail = business.email || SUNVILOZ_BUSINESS_CONFIG.email;
+  const contactPhone = business.displayPhone || SUNVILOZ_BUSINESS_CONFIG.displayPhone;
 
   return (
     <main className="min-h-screen bg-transparent text-[#172B3A] py-10 px-4 sm:px-6 max-w-4xl mx-auto space-y-8">
@@ -26,7 +31,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onNavigate
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#123047]">
-              {lang === 'bn' ? 'গোপনীয়তা নীতি (Privacy Policy)' : 'Privacy Policy'}
+              {lang === 'bn' ? 'গোপনীয়তা নীতি' : 'Privacy Policy'}
             </h1>
             <p className="text-xs text-[#64748B]">
               {lang === 'bn' ? 'সর্বশেষ আপডেট: অক্টোবর ২০২৬' : 'Last Updated: October 2026'}
@@ -47,8 +52,8 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onNavigate
           </p>
           <p>
             {lang === 'bn'
-              ? 'যেকোনো জিজ্ঞাসায় আমাদের সাথে সরাসরি 09649-112288 হটলাইন নম্বরে অথবা sunvilozltd@gmail.com ঠিকানায় যোগাযোগ করতে পারেন।'
-              : 'If you have questions regarding data privacy, reach out to sunvilozltd@gmail.com or call hotline 09649-112288.'}
+              ? `যেকোনো জিজ্ঞাসায় আমাদের সাথে সরাসরি ${contactPhone} নম্বরে অথবা ${contactEmail} ঠিকানায় যোগাযোগ করতে পারেন।`
+              : `If you have questions regarding data privacy, reach out to ${contactEmail} or call ${contactPhone}.`}
           </p>
         </div>
       </div>

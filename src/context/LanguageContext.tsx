@@ -98,9 +98,6 @@ const DICTIONARY: Record<Language, Record<string, string>> = {
     'area.tag': 'Dhaka City Coverage',
     'area.h2': 'Water Tank Cleaning Service in Dhaka',
     'area.sub': 'Our mobile cleaning teams serve residential and commercial properties across all major areas of Dhaka.',
-    'area.checkTitle': 'Check Service Availability',
-    'area.checkPlaceholder': 'Type your area (e.g. Banani, Bashundhara)...',
-    'area.checkBtn': 'Check Availability',
 
     // Reviews
     'reviews.tag': 'Customer Trust',
@@ -215,9 +212,6 @@ const DICTIONARY: Record<Language, Record<string, string>> = {
     'area.tag': 'ঢাকা জুড়ে কভারেজ',
     'area.h2': 'ঢাকা শহরের সর্বত্র আমাদের সার্ভিস',
     'area.sub': 'ঢাকা, গাজীপুর, সাভার, নারায়ণগঞ্জসহ ঢাকার পার্শ্ববর্তী বিভিন্ন এলাকায় আপনার বাসা, ভবন ও প্রতিষ্ঠানের জন্য পেশাদার পানির ট্যাংক ও পাইপলাইন ক্লিনিং সার্ভিস নিয়ে আমরা আছি আপনার পাশে।',
-    'area.checkTitle': 'আপনার এলাকায় সার্ভিস আছে কি না যাচাই করুন',
-    'area.checkPlaceholder': 'আপনার এলাকা লিখুন (যেমন: বনানী, মিরপুর)...',
-    'area.checkBtn': 'যাচাই করুন',
 
     // Reviews
     'reviews.tag': 'গ্রাহকদের আস্থা',

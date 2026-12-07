@@ -40,7 +40,7 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     try {
-      const profile = await fetchAdminProfile(currentSession.user.id, currentSession.user.email);
+      const profile = await fetchAdminProfile(currentSession.user.id);
       if (profile) {
         setSession(currentSession);
         setUser(currentSession.user);
@@ -146,8 +146,8 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       // 2. Cryptographic Role-Based Access Control (RBAC) Verification
-      // Check if user ID or email exists in public.admin_users table with active status
-      const profile = await fetchAdminProfile(data.user.id, data.user.email || email.trim());
+      // Check if authenticated user UUID exists in public.admin_users table with active status
+      const profile = await fetchAdminProfile(data.user.id);
       if (!profile) {
         // Immediate security defense: terminate session so unauthorized users cannot stay logged in
         await supabase.auth.signOut();

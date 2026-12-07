@@ -169,9 +169,9 @@ export const Header: React.FC<HeaderProps> = ({
     setMobileExpandedIds(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  // Determine CTA background style (Fresh Teal #0D9488)
+  // Determine CTA background style (Deep Navy #123047 for quotation CTA)
   const getCtaBgClass = () => {
-    return 'bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold shadow-sm shadow-[#0D9488]/20 active:scale-95';
+    return 'bg-[#123047] hover:bg-[#0D2436] text-white font-bold shadow-xs active:scale-95';
   };
 
   // Header height classes (compact on mobile phones, Admin-configured on sm+)
@@ -193,9 +193,9 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Skip to Main Content Link for Accessibility */}
       <a 
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:bg-[#0D9488] focus:text-white focus:rounded-xl focus:shadow-xl focus:font-bold focus:outline-none"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2.5 focus:bg-[#123047] focus:text-white focus:rounded-xl focus:shadow-xl focus:font-bold focus:outline-none"
       >
-        {lang === 'bn' ? 'মূল বিষয়বস্তুতে যান (Skip to Main Content)' : 'Skip to main content'}
+        {lang === 'bn' ? 'মূল বিষয়বস্তুতে যান' : 'Skip to main content'}
       </a>
 
       {/* Top Announcement & Hotline strip (tablet & desktop; mobile stays compact above the fold) */}
@@ -203,8 +203,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="hidden sm:block bg-[#F5FAFC] text-[#172B3A] text-xs py-1.5 px-4 border-b border-[#E2E8F0]" role="region" aria-label="Announcement">
           <div className="max-w-7xl mx-auto flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 font-bold text-[#0D9488]">
-                <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 font-bold text-[#0F766E]">
                 {lang === 'bn' ? (announcement.badgeBn || announcement.badgeEn) : announcement.badgeEn}
               </span>
               <span className="hidden md:inline text-[#CBD5E1]" aria-hidden="true">|</span>
@@ -476,15 +475,15 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Desktop Action Buttons (1024px+) */}
           <div className="hidden lg:flex items-center gap-2.5">
-            {/* Direct Call Button (Deep Navy #123047) */}
+            {/* Direct Call Button (Outline Navy) */}
             {headerConfig.phoneVisible && (
               <a
                 href={`tel:${headerConfig.phone}`}
                 onClick={() => trackPhoneClick('desktop_header')}
-                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-bold text-white bg-[#123047] hover:bg-[#0f2638] rounded-xl transition-all shadow-xs focus-visible:outline-2 focus-visible:outline-[#123047]"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-bold text-[#123047] bg-white hover:bg-[#F5FAFC] border border-[#CBD5E1] rounded-xl transition-all tabular-nums focus-visible:outline-2 focus-visible:outline-[#123047]"
                 aria-label={`Call ${headerConfig.phoneDisplay}`}
               >
-                <Phone className="w-3.5 h-3.5 text-[#38BDF8]" aria-hidden="true" />
+                <Phone className="w-3.5 h-3.5 text-[#0F766E]" aria-hidden="true" />
                 <span>{headerConfig.phoneDisplay}</span>
               </a>
             )}
@@ -558,7 +557,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenQuoteModal()}
-                className="hidden sm:inline-flex px-3 py-2 min-h-[44px] text-xs font-bold rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white items-center justify-center cursor-pointer shadow-xs active:scale-95 focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                className="hidden sm:inline-flex px-3 py-2 min-h-[44px] text-xs font-bold rounded-xl bg-[#123047] hover:bg-[#0D2436] text-white items-center justify-center cursor-pointer shadow-xs active:scale-95 focus-visible:outline-2 focus-visible:outline-[#123047]"
               >
                 {lang === 'bn' ? headerConfig.ctaTextBn : headerConfig.ctaTextEn}
               </button>
@@ -760,7 +759,7 @@ export const Header: React.FC<HeaderProps> = ({
                     setMobileMenuOpen(false);
                     onOpenQuoteModal();
                   }}
-                  className="w-full min-h-[48px] flex items-center justify-center gap-2 py-3 text-sm font-bold rounded-xl bg-[#0D9488] hover:bg-[#0F766E] text-white shadow-sm cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                  className="w-full min-h-[48px] flex items-center justify-center gap-2 py-3 text-sm font-bold rounded-xl bg-[#123047] hover:bg-[#0D2436] text-white shadow-sm cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-[#123047]"
                 >
                   <ShieldCheck className="w-4 h-4 text-white" aria-hidden="true" />
                   <span>{lang === 'bn' ? headerConfig.ctaTextBn : headerConfig.ctaTextEn}</span>

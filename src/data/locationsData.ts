@@ -349,7 +349,7 @@ export const LOCATIONS_DATA: LocationPageData[] = [
     faqs: [
       {
         question: 'How quickly can your cleaning team arrive at our Dhaka property?',
-        answer: 'We provide both same-day (subject to schedule availability) and pre-booked appointments across Dhaka. Calling our hotline at 09649-112288 or messaging WhatsApp (01609-999612) confirms the earliest slot.'
+        answer: 'We provide both same-day (subject to schedule availability) and pre-booked appointments across Dhaka. Calling or messaging WhatsApp at 01609-999612 confirms the earliest slot.'
       },
       {
         question: 'Do you bring your own water pump and power equipment?',
@@ -368,7 +368,7 @@ export const LOCATIONS_DATA: LocationPageData[] = [
     zone: 'Greater Dhaka Corridor (Tongi, Chowrasta, Joydebpur)',
     title: 'Water Tank Cleaning Service in Gazipur | SUNVILOZ CLEAN CARE',
     titleBn: 'গাজীপুরে পানির ট্যাংক পরিষ্কার সার্ভিস',
-    metaDesc: 'গাজীপুর, টঙ্গী, বোর্ড বাজার, চৌরাস্তা ও জয়দেবপুরে ওভারহেড ও রিজার্ভ পানির ট্যাংক এবং পাইপলাইন পরিষ্কার সার্ভিস। কোটেশনের জন্য কল: 09649-112288 বা WhatsApp: 01609-999612।',
+    metaDesc: 'গাজীপুর, টঙ্গী, বোর্ড বাজার, চৌরাস্তা ও জয়দেবপুরে ওভারহেড ও রিজার্ভ পানির ট্যাংক এবং পাইপলাইন পরিষ্কার সার্ভিস। কোটেশনের জন্য কল বা WhatsApp: 01609-999612।',
     intro: 'Professional water tank cleaning service in Gazipur covering residential apartments, independent homes, and commercial buildings across Tongi, Board Bazar, Chowrasta, and Joydebpur with submersible slurry pumps, rotary high-pressure jets, and safe sanitization.',
     introBn: 'গাজীপুরে ওভারহেড ট্যাংক, আন্ডারগ্রাউন্ড রিজার্ভ ট্যাংক ও পানির পাইপলাইন পরিষ্কারের জন্য সানভিলোজ ক্লিন কেয়ারের মোবাইল টিম টঙ্গী, বোর্ড বাজার, গাজীপুর চৌরাস্তা ও জয়দেবপুরে নিয়মিত সেবা প্রদান করে।',
     waterConditionNote: 'Heavy iron deposits, deep borehole sand, and suspended mineral silt typical of Gazipur ground extraction.',

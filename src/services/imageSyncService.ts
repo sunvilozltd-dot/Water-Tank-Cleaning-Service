@@ -1,5 +1,10 @@
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
+import { isSupabaseConfigured } from '../utils/supabaseConfig';
 import { safeGetItem, safeSetItem } from '../utils/safeLocalStorage';
+import { HeroSlideItem } from '../types/siteConfig';
+import { sanitizeHeroSlides } from '../config/heroSlides';
+import type { CompressOptions } from '../utils/imageCompressor';
+
+const getSupabaseClient = async () => (await import('../utils/supabaseClient')).supabase;
 
 export interface WebsiteImageRegistry {
   updatedAt: string;
@@ -7,9 +12,21 @@ export interface WebsiteImageRegistry {
   serviceImages: Record<string, string>;
   siteImages: {
     logo?: string;
+    heroTeamPhoto?: string;
+    heroSlide1?: string;
+    heroSlide2?: string;
+    heroSlide3?: string;
+    heroSlide4?: string;
+    heroSlide5?: string;
+    heroSlide6?: string;
     heroPoster?: string;
     heroBg?: string;
     aboutStoryImage?: string;
+    ownerPhoto?: string;
+    teamUniformPhoto?: string;
+    teamIdCardPhoto?: string;
+    teamSafetyGearPhoto?: string;
+    sampleCertificateImage?: string;
     popularTankImage?: string;
     popularUndergroundImage?: string;
     popularPipelineImage?: string;
@@ -19,8 +36,20 @@ export interface WebsiteImageRegistry {
     beforeAfterCase2After?: string;
     beforeAfterCase3Before?: string;
     beforeAfterCase3After?: string;
+    beforeAfterCase4Before?: string;
+    beforeAfterCase4After?: string;
+    cleaningStep1Image?: string;
+    cleaningStep2Image?: string;
+    cleaningStep3Image?: string;
+    cleaningStep4Image?: string;
+    cleaningStep5Image?: string;
+    cleaningStep6Image?: string;
+    cleaningStep7Image?: string;
+    cleaningStep8Image?: string;
     [key: string]: string | undefined;
   };
+  heroSlides?: HeroSlideItem[];
+  heroSlidesManaged?: boolean;
   heroVideos?: {
     video1Url?: string;
     video2Url?: string;
@@ -55,33 +84,38 @@ export const isDemoOrStockUrl = (url?: string | null): boolean => {
 };
 
 export const AUTHENTIC_DEFAULT_IMAGES = {
-  overheadTank: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-  undergroundTank: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png',
-  waterPipeline: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg',
+  overheadTank: '',
+  undergroundTank: '',
+  waterPipeline: '',
   logo: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/branding/sunviloz-logo-official.png',
-  aboutStory: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
+  aboutStory: '',
   heroPoster: ''
 };
 
 export const DEFAULT_IMAGE_REGISTRY: WebsiteImageRegistry = {
   updatedAt: new Date().toISOString(),
   version: 12,
-  serviceImages: {
-    'srv-overhead-water-tank': AUTHENTIC_DEFAULT_IMAGES.overheadTank,
-    'overhead-water-tank-cleaning': AUTHENTIC_DEFAULT_IMAGES.overheadTank,
-    'srv-underground-water-tank': AUTHENTIC_DEFAULT_IMAGES.undergroundTank,
-    'underground-water-tank-cleaning': AUTHENTIC_DEFAULT_IMAGES.undergroundTank,
-    'srv-water-pipeline': AUTHENTIC_DEFAULT_IMAGES.waterPipeline,
-    'water-pipeline-cleaning': AUTHENTIC_DEFAULT_IMAGES.waterPipeline
-  },
+  serviceImages: {},
   siteImages: {
     logo: AUTHENTIC_DEFAULT_IMAGES.logo,
+    heroTeamPhoto: '',
+    heroSlide1: '',
+    heroSlide2: '',
+    heroSlide3: '',
+    heroSlide4: '',
+    heroSlide5: '',
+    heroSlide6: '',
     heroPoster: '',
-    heroBg: AUTHENTIC_DEFAULT_IMAGES.overheadTank,
-    aboutStoryImage: AUTHENTIC_DEFAULT_IMAGES.aboutStory,
-    popularTankImage: AUTHENTIC_DEFAULT_IMAGES.overheadTank,
-    popularUndergroundImage: AUTHENTIC_DEFAULT_IMAGES.undergroundTank,
-    popularPipelineImage: AUTHENTIC_DEFAULT_IMAGES.waterPipeline
+    heroBg: '',
+    aboutStoryImage: '',
+    ownerPhoto: '',
+    teamUniformPhoto: '',
+    teamIdCardPhoto: '',
+    teamSafetyGearPhoto: '',
+    sampleCertificateImage: '',
+    popularTankImage: '',
+    popularUndergroundImage: '',
+    popularPipelineImage: ''
   },
   heroVideos: {},
   projectImages: {}
@@ -124,14 +158,21 @@ export function getStoredImageRegistry(): WebsiteImageRegistry {
   if (typeof window !== 'undefined') {
     // 1. Authoritative SSR / Prerender Snapshot injected into window.__INITIAL_IMAGE_REGISTRY__
     const windowRegistry = (window as any).__INITIAL_IMAGE_REGISTRY__;
-    if (windowRegistry && typeof windowRegistry === 'object' && typeof windowRegistry.version === 'number') {
+    if (windowRegistry && typeof windowRegistry === 'object') {
       const cleanedServiceImages = sanitizeImageMap(windowRegistry.serviceImages);
       const cleanedSiteImages = sanitizeImageMap(windowRegistry.siteImages);
+      const cleanedHeroSlides = Array.isArray(windowRegistry.heroSlides)
+        ? sanitizeHeroSlides(windowRegistry.heroSlides)
+        : undefined;
       return {
         updatedAt: windowRegistry.updatedAt || new Date().toISOString(),
-        version: windowRegistry.version,
+        version: typeof windowRegistry.version === 'number' ? windowRegistry.version : 1,
         serviceImages: cleanedServiceImages, // Pure authoritative: no default merging
         siteImages: cleanedSiteImages,       // Pure authoritative: no default merging
+        ...(cleanedHeroSlides ? { heroSlides: cleanedHeroSlides } : {}),
+        ...(typeof windowRegistry.heroSlidesManaged === 'boolean'
+          ? { heroSlidesManaged: windowRegistry.heroSlidesManaged }
+          : {}),
         heroVideos: windowRegistry.heroVideos || EMPTY_IMAGE_REGISTRY.heroVideos,
         projectImages: { ...(windowRegistry.projectImages || {}) }
       };
@@ -147,11 +188,18 @@ export function getStoredImageRegistry(): WebsiteImageRegistry {
           if (parsedVersion > 0) {
             const cleanedServiceImages = sanitizeImageMap(parsed.serviceImages);
             const cleanedSiteImages = sanitizeImageMap(parsed.siteImages);
+            const cleanedHeroSlides = Array.isArray(parsed.heroSlides)
+              ? sanitizeHeroSlides(parsed.heroSlides)
+              : undefined;
             return {
               updatedAt: parsed.updatedAt || new Date().toISOString(),
               version: parsedVersion,
               serviceImages: cleanedServiceImages, // Pure authoritative cache: no default merging
               siteImages: cleanedSiteImages,       // Pure authoritative cache: no default merging
+              ...(cleanedHeroSlides ? { heroSlides: cleanedHeroSlides } : {}),
+              ...(typeof parsed.heroSlidesManaged === 'boolean'
+                ? { heroSlidesManaged: parsed.heroSlidesManaged }
+                : {}),
               heroVideos: parsed.heroVideos || EMPTY_IMAGE_REGISTRY.heroVideos,
               projectImages: { ...(parsed.projectImages || {}) }
             };
@@ -193,6 +241,7 @@ export async function fetchCentralImageRegistry(
 
     if (isSupabaseConfigured()) {
       try {
+      const supabase = await getSupabaseClient();
       // 1. List files in site-media/config to find the latest versioned registry
       const { data: fileList } = await supabase.storage
         .from(BUCKET_NAME)
@@ -226,9 +275,18 @@ export async function fetchCentralImageRegistry(
 
             if (res.ok) {
               const remoteJson = await res.json();
-              if (remoteJson && (remoteJson.serviceImages || remoteJson.siteImages || remoteJson.heroVideos)) {
+              if (
+                remoteJson &&
+                (remoteJson.serviceImages ||
+                  remoteJson.siteImages ||
+                  remoteJson.heroVideos ||
+                  Array.isArray(remoteJson.heroSlides))
+              ) {
                 const cleanedRemoteServices = sanitizeImageMap(remoteJson.serviceImages);
                 const cleanedRemoteSiteImages = sanitizeImageMap(remoteJson.siteImages);
+                const cleanedHeroSlides = Array.isArray(remoteJson.heroSlides)
+                  ? sanitizeHeroSlides(remoteJson.heroSlides)
+                  : undefined;
 
                 // Authoritative published registry: do not merge DEFAULT_IMAGE_REGISTRY
                 registry = {
@@ -236,6 +294,10 @@ export async function fetchCentralImageRegistry(
                   version: Number(remoteJson.version || 13),
                   serviceImages: cleanedRemoteServices,
                   siteImages: cleanedRemoteSiteImages,
+                  ...(cleanedHeroSlides ? { heroSlides: cleanedHeroSlides } : {}),
+                  ...(typeof remoteJson.heroSlidesManaged === 'boolean'
+                    ? { heroSlidesManaged: remoteJson.heroSlidesManaged }
+                    : {}),
                   heroVideos: remoteJson.heroVideos ? { ...remoteJson.heroVideos } : registry.heroVideos,
                   projectImages: { ...(remoteJson.projectImages || {}) }
                 };
@@ -261,15 +323,26 @@ export async function fetchCentralImageRegistry(
       if (!secErr && secData) {
         const rawDbSite = secData.settings?.siteImages || secData.content?.siteImages;
         const rawDbServices = secData.settings?.serviceImages || secData.content?.serviceImages;
+        const rawDbHeroSlides = secData.settings?.heroSlides ?? secData.content?.heroSlides;
+        const rawDbHeroManaged = secData.settings?.heroSlidesManaged ?? secData.content?.heroSlidesManaged;
 
         const dbSiteImages = sanitizeImageMap(rawDbSite);
         const dbServiceImages = sanitizeImageMap(rawDbServices);
+        const dbHeroSlides = Array.isArray(rawDbHeroSlides)
+          ? sanitizeHeroSlides(rawDbHeroSlides)
+          : undefined;
 
-        if (Object.keys(dbSiteImages).length > 0 || Object.keys(dbServiceImages).length > 0) {
+        if (
+          Object.keys(dbSiteImages).length > 0 ||
+          Object.keys(dbServiceImages).length > 0 ||
+          Array.isArray(dbHeroSlides)
+        ) {
           registry = {
             ...registry,
             siteImages: dbSiteImages,
             serviceImages: dbServiceImages,
+            ...(dbHeroSlides ? { heroSlides: dbHeroSlides } : {}),
+            ...(typeof rawDbHeroManaged === 'boolean' ? { heroSlidesManaged: rawDbHeroManaged } : {}),
             updatedAt: new Date().toISOString()
           };
 
@@ -305,7 +378,8 @@ export async function fetchCentralImageRegistry(
 export async function uploadImageToSupabase(
   fileOrBlob: File | Blob,
   folder: 'services' | 'hero' | 'branding' | 'projects' | 'general' | 'articles' | 'blog' = 'general',
-  filenamePrefix: string = 'image'
+  filenamePrefix: string = 'image',
+  compressOptions?: CompressOptions
 ): Promise<{ success: boolean; publicUrl?: string; storagePath?: string; error?: string }> {
   if (!isSupabaseConfigured()) {
     return { success: false, error: 'Supabase is not configured' };
@@ -318,23 +392,33 @@ export async function uploadImageToSupabase(
 
     if (fileOrBlob instanceof File) {
       const extMatch = fileOrBlob.name.split('.').pop()?.toLowerCase();
-      if (extMatch && ['png', 'jpg', 'jpeg', 'webp', 'svg'].includes(extMatch)) {
+      if (extMatch && ['png', 'jpg', 'jpeg', 'webp', 'avif', 'svg'].includes(extMatch)) {
         extension = extMatch === 'jpeg' ? 'jpg' : extMatch;
       }
       mimeType = fileOrBlob.type || 'image/jpeg';
 
-      // Compress client-side if it's a raster photo to optimize upload speed and CDN delivery
+      // Compress client-side if it's a raster photo to optimize upload speed and CDN delivery (WebP when supported)
       if (fileOrBlob.type.startsWith('image/') && !fileOrBlob.type.includes('svg')) {
         try {
           const { compressImageFile } = await import('../utils/imageCompressor');
+          const defaultDims =
+            folder === 'hero'
+              ? { maxWidth: 1600, maxHeight: 1000, quality: 0.82, maxTargetChars: 340000 }
+              : { maxWidth: 1200, maxHeight: 900, quality: 0.84, maxTargetChars: 240000 };
           const compressedDataUrl = await compressImageFile(fileOrBlob, {
-            maxWidth: 1200,
-            maxHeight: 900,
-            quality: 0.85
+            ...defaultDims,
+            ...compressOptions
           });
           const res = await fetch(compressedDataUrl);
           uploadBlob = await res.blob();
-          mimeType = uploadBlob.type || 'image/jpeg';
+          mimeType = uploadBlob.type || mimeType || 'image/jpeg';
+          if (mimeType === 'image/webp') {
+            extension = 'webp';
+          } else if (mimeType === 'image/png') {
+            extension = 'png';
+          } else if (mimeType === 'image/jpeg') {
+            extension = 'jpg';
+          }
         } catch (compressionErr) {
           console.warn('[ImageSyncService] Compression notice, uploading original:', compressionErr);
           uploadBlob = fileOrBlob;
@@ -347,6 +431,7 @@ export async function uploadImageToSupabase(
     const storagePath = `${folder}/${safePrefix}_${timestamp}.${extension}`;
 
     // Upload to Supabase Storage bucket 'site-media' with unique timestamped path
+    const supabase = await getSupabaseClient();
     const { data: uploadData, error: uploadError } = await supabase.storage
       .from(BUCKET_NAME)
       .upload(storagePath, uploadBlob, {
@@ -471,6 +556,7 @@ export async function persistImageChange(
     }
 
     // Step 1: Persist central registry to Supabase Storage with unique versioned timestamp filename
+    const supabase = await getSupabaseClient();
     const payloadString = JSON.stringify(updated, null, 2);
     const versionedFilename = `registry_${Date.now()}.json`;
 
@@ -662,6 +748,9 @@ export async function deleteReplacedStorageFile(
     const isStillReferenced =
       Object.values(currentRegistry.serviceImages || {}).includes(oldUrl) ||
       Object.values(currentRegistry.siteImages || {}).includes(oldUrl) ||
+      (currentRegistry.heroSlides || []).some(
+        (s) => s?.url === oldUrl || s?.mobileUrl === oldUrl
+      ) ||
       Object.values(currentRegistry.projectImages || {}).some(
         p => p?.before === oldUrl || p?.after === oldUrl
       );
@@ -674,6 +763,7 @@ export async function deleteReplacedStorageFile(
       return { success: false, error: 'Supabase not configured' };
     }
 
+    const supabase = await getSupabaseClient();
     const { error } = await supabase.storage.from(BUCKET_NAME).remove([storagePath]);
     if (error) {
       console.warn(`[ImageSyncService] Could not remove obsolete file ${storagePath}:`, error.message);
@@ -728,6 +818,7 @@ export async function deleteArticleStorageImage(
       return { success: false, error: 'Supabase not configured' };
     }
 
+    const supabase = await getSupabaseClient();
     const { error } = await supabase.storage.from(BUCKET_NAME).remove([storagePath]);
     if (error) {
       console.warn(`[ImageSyncService] Could not remove obsolete article file ${storagePath}:`, error.message);
@@ -779,6 +870,7 @@ export async function persistHeroVideosToCentralRegistry(videos: {
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const payloadString = JSON.stringify(updated, null, 2);
       const versionedFilename = `registry_${Date.now()}.json`;
 
@@ -796,4 +888,209 @@ export async function persistHeroVideosToCentralRegistry(videos: {
 
   return true;
 }
+
+/**
+ * Atomically persists the ordered list of Admin Hero Carousel slides (up to 6)
+ * with publish/unpublish status, optional mobile URLs, crop position, and alt text
+ * to Supabase Storage Central Registry and homepage_sections (sec-hero).
+ * Safely avoids deleting photos that are still referenced (published or draft, desktop or mobile).
+ */
+export async function persistHeroSlidesBatch(
+  orderedSlides: (HeroSlideItem | string)[]
+): Promise<{ success: boolean; error?: string; newVersion?: number }> {
+  try {
+    let current: WebsiteImageRegistry;
+    try {
+      current = await fetchCentralImageRegistry({ force: true });
+    } catch {
+      current = getStoredImageRegistry();
+    }
+
+    const remoteVersion = Number(current.version || 0);
+    const nextVersion = Math.max(remoteVersion, 13) + 1;
+
+    const cleanSlides = sanitizeHeroSlides(orderedSlides);
+    const publishedDesktopUrls = cleanSlides
+      .filter((s) => s.published)
+      .map((s) => s.url)
+      .slice(0, 6);
+
+    const activeReferencedUrls = new Set<string>();
+    cleanSlides.forEach((s) => {
+      if (s.url) activeReferencedUrls.add(s.url);
+      if (s.mobileUrl) activeReferencedUrls.add(s.mobileUrl);
+    });
+
+    const previousUrls = new Set<string>();
+    [
+      current.siteImages.heroSlide1,
+      current.siteImages.heroSlide2,
+      current.siteImages.heroSlide3,
+      current.siteImages.heroSlide4,
+      current.siteImages.heroSlide5,
+      current.siteImages.heroSlide6
+    ].forEach((u) => {
+      if (u && u.trim()) previousUrls.add(u.trim());
+    });
+    (current.heroSlides || []).forEach((s) => {
+      if (s?.url) previousUrls.add(s.url);
+      if (s?.mobileUrl) previousUrls.add(s.mobileUrl);
+    });
+
+    const updatedSiteImages: WebsiteImageRegistry['siteImages'] = {
+      ...current.siteImages,
+      heroSlide1: publishedDesktopUrls[0] || '',
+      heroSlide2: publishedDesktopUrls[1] || '',
+      heroSlide3: publishedDesktopUrls[2] || '',
+      heroSlide4: publishedDesktopUrls[3] || '',
+      heroSlide5: publishedDesktopUrls[4] || '',
+      heroSlide6: publishedDesktopUrls[5] || ''
+    };
+
+    const updated: WebsiteImageRegistry = {
+      ...current,
+      updatedAt: new Date().toISOString(),
+      version: nextVersion,
+      serviceImages: { ...current.serviceImages },
+      siteImages: updatedSiteImages,
+      heroSlides: cleanSlides,
+      heroSlidesManaged: true,
+      projectImages: { ...(current.projectImages || {}) }
+    };
+
+    if (!isSupabaseConfigured()) {
+      lastFetchedRegistry = updated;
+      lastRegistryFetchAt = Date.now();
+      if (typeof window !== 'undefined') {
+        safeSetItem(CENTRAL_IMAGES_STORAGE_KEY, JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent(CENTRAL_IMAGES_EVENT, { detail: updated }));
+      }
+      return { success: true, newVersion: nextVersion };
+    }
+
+    const supabase = await getSupabaseClient();
+    const payloadString = JSON.stringify(updated, null, 2);
+    const versionedFilename = `registry_${Date.now()}.json`;
+
+    const { error: storageSaveErr } = await supabase.storage
+      .from(BUCKET_NAME)
+      .upload(
+        `${CONFIG_FOLDER}/${versionedFilename}`,
+        new Blob([payloadString], { type: 'application/json' }),
+        {
+          cacheControl: '0',
+          upsert: true,
+          contentType: 'application/json'
+        }
+      );
+
+    if (storageSaveErr) {
+      return { success: false, error: `Supabase Storage upload failed: ${storageSaveErr.message}` };
+    }
+
+    // Sync homepage_sections (sec-hero) in Supabase Database
+    try {
+      const { data: heroRow } = await supabase
+        .from('homepage_sections')
+        .select('settings, content')
+        .eq('id', 'sec-hero')
+        .single();
+
+      const updatePayload: Record<string, any> = {
+        settings: {
+          ...(heroRow?.settings || {}),
+          version: nextVersion,
+          siteImages: updated.siteImages,
+          serviceImages: updated.serviceImages,
+          heroSlides: cleanSlides,
+          heroSlidesManaged: true
+        },
+        content: {
+          ...(heroRow?.content || {}),
+          version: nextVersion,
+          siteImages: updated.siteImages,
+          serviceImages: updated.serviceImages,
+          heroSlides: cleanSlides,
+          heroSlidesManaged: true
+        },
+        updated_at: new Date().toISOString()
+      };
+
+      const { data: updateData, error: dbUpdateErr } = await supabase
+        .from('homepage_sections')
+        .update(updatePayload)
+        .eq('id', 'sec-hero')
+        .select();
+
+      if (dbUpdateErr || !Array.isArray(updateData) || updateData.length === 0) {
+        await supabase
+          .from('homepage_sections')
+          .upsert(
+            {
+              id: 'sec-hero',
+              section_key: 'hero',
+              section_type: 'hero',
+              ...updatePayload
+            },
+            { onConflict: 'id' }
+          )
+          .select();
+      }
+    } catch (dbErr) {
+      console.warn('[ImageSyncService] persistHeroSlidesBatch DB sync notice:', dbErr);
+    }
+
+    // Read-back verification
+    const { data: pubData } = supabase.storage
+      .from(BUCKET_NAME)
+      .getPublicUrl(`${CONFIG_FOLDER}/${versionedFilename}`);
+
+    if (!pubData?.publicUrl) {
+      return { success: false, error: 'Read-back failed: Unable to resolve registry public URL' };
+    }
+
+    try {
+      const readBackRes = await fetch(`${pubData.publicUrl}?t=${Date.now()}`, {
+        cache: 'no-store'
+      });
+      if (!readBackRes.ok) {
+        return { success: false, error: `Read-back failed: Registry returned status ${readBackRes.status}` };
+      }
+      const verifiedJson = await readBackRes.json();
+      if (!verifiedJson || verifiedJson.version !== nextVersion) {
+        return { success: false, error: 'Read-back failed: Published registry version mismatch' };
+      }
+    } catch (readBackErr: any) {
+      return { success: false, error: `Read-back failed: ${readBackErr?.message || 'Network error'}` };
+    }
+
+    lastFetchedRegistry = updated;
+    lastRegistryFetchAt = Date.now();
+    if (typeof window !== 'undefined') {
+      safeSetItem(CENTRAL_IMAGES_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent(CENTRAL_IMAGES_EVENT, { detail: updated }));
+    }
+
+    // Invalidate server SEO cache so SSR renders updated published hero slides immediately
+    import('./indexnowService')
+      .then(({ invalidateServerSeoCache }) => invalidateServerSeoCache())
+      .catch(() => {});
+
+    // Clean up only genuinely removed storage files (never reordered or draft-preserved ones)
+    for (const oldUrl of previousUrls) {
+      if (
+        !activeReferencedUrls.has(oldUrl) &&
+        oldUrl.includes(`/storage/v1/object/public/${BUCKET_NAME}/`)
+      ) {
+        deleteReplacedStorageFile(oldUrl, updated).catch(() => {});
+      }
+    }
+
+    return { success: true, newVersion: nextVersion };
+  } catch (err: any) {
+    console.error('[ImageSyncService] persistHeroSlidesBatch failed:', err);
+    return { success: false, error: err?.message || 'Failed to save hero carousel slides' };
+  }
+}
+
 

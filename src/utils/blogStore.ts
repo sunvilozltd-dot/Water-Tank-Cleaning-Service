@@ -389,7 +389,13 @@ export const useBlogPosts = () => {
 
   const loadLatest = async () => {
     const res = await fetchBlogPostsWithStatus({ includeUnpublished: false });
-    setPosts(res.posts);
+    if (res.fromDatabase || !res.error || res.posts.length > 0) {
+      setPosts(res.posts);
+    } else {
+      setPosts((prev) =>
+        prev.length > 0 ? prev : INITIAL_BLOG_POSTS.filter((p) => p.published !== false)
+      );
+    }
     setFromDatabase(res.fromDatabase);
     setError(res.error || null);
     setLoading(false);

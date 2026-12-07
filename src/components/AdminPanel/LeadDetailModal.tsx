@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { formatWhatsAppUrl } from '../../utils/whatsapp';
 import { fetchLeadNotification, retryLeadNotification } from '../../services/leadService';
+import { SUNVILOZ_BUSINESS_CONFIG } from '../../config/businessConfig';
 
 interface LeadDetailModalProps {
   lead: QuoteLead | null;
@@ -360,7 +361,7 @@ export const LeadDetailModal: React.FC<LeadDetailModalProps> = ({
             <div className="text-xs text-slate-300 space-y-1">
               <div className="flex justify-between">
                 <span className="text-slate-400">Recipient:</span>
-                <span className="font-mono text-slate-200">{notificationRecord?.recipient || 'sunvilozltd@gmail.com'}</span>
+                <span className="font-mono text-slate-200">{notificationRecord?.recipient || SUNVILOZ_BUSINESS_CONFIG.email}</span>
               </div>
               {notificationRecord?.sent_at && (
                 <div className="flex justify-between">

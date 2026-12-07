@@ -46,18 +46,18 @@ export const ContactPage: React.FC = () => {
 
           <div className="space-y-4 text-xs sm:text-sm">
             <a
-              href={`tel:${business.phone}`}
+              href={`tel:${business.phone || '+8801609999612'}`}
               onClick={() => trackPhoneClick({ source: 'contact_page_phone' })}
-              className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+              className="flex items-start gap-4 p-4 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#0D9488]"
             >
               <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
                 <Phone className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <span className="text-[11px] text-[#64748B] block font-medium">
-                  {lang === 'bn' ? 'সরাসরি হটলাইন কল (সকাল ৮টা – রাত ১০টা)' : 'Call Hotline (8:00 AM - 10:00 PM)'}
+                  {lang === 'bn' ? 'সরাসরি কল করুন' : 'Call Directly'}
                 </span>
-                <span className="text-base font-bold text-[#123047] font-mono break-all">{business.displayPhone || '09649-112288'}</span>
+                <span className="text-base font-bold text-[#123047] font-mono tabular-nums break-all">{business.displayPhone || '01609-999612'}</span>
               </div>
             </a>
 
@@ -66,7 +66,7 @@ export const ContactPage: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => trackWhatsAppClick({ source: 'contact_page_whatsapp' })}
-              className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#25D366] transition-all shadow-sm hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#25D366]"
+              className="flex items-start gap-4 p-4 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#25D366] transition-all shadow-sm hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#25D366]"
             >
               <div className="p-2.5 rounded-xl bg-[#25D366]/15 text-[#25D366] shrink-0">
                 <MessageCircle className="w-5 h-5" aria-hidden="true" />
@@ -75,32 +75,41 @@ export const ContactPage: React.FC = () => {
                 <span className="text-[11px] text-[#64748B] block font-medium">
                   {lang === 'bn' ? 'WhatsApp-এ কোটেশন নিন' : 'Get WhatsApp Quotation'}
                 </span>
-                <span className="text-base font-bold text-[#25D366] font-mono break-all">+880 1609-999612</span>
+                <span className="text-base font-bold text-[#25D366] font-mono tabular-nums break-all">{business.displayPhone || '01609-999612'}</span>
               </div>
             </a>
 
-            <div className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
+            <div className="flex items-start gap-4 p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
               <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
                 <MapPin className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <span className="text-[11px] text-[#64748B] block font-medium">
-                  {lang === 'bn' ? 'সার্ভিস অঞ্চলসমূহ' : 'Primary Service Regions'}
+                  {lang === 'bn' ? 'সার্ভিস এলাকা' : 'Service Coverage'}
                 </span>
                 <span className="text-xs font-semibold text-[#123047] break-words">
-                  {lang === 'bn' ? 'ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভার' : (business.address || 'Dhaka, Narayanganj, Gazipur & Savar')}
+                  {lang === 'bn'
+                    ? (business.serviceCoverageBn || 'ঢাকা, গাজীপুর, সাভার, নারায়ণগঞ্জ')
+                    : (business.serviceCoverageEn || business.address || 'Dhaka, Gazipur, Savar, Narayanganj')}
                 </span>
+                {(lang === 'bn' ? business.officeAddressBn : business.officeAddress) && (
+                  <span className="block text-xs text-[#64748B] mt-1">
+                    {lang === 'bn' ? business.officeAddressBn : business.officeAddress}
+                  </span>
+                )}
               </div>
             </div>
 
-            <div className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] shadow-sm">
-              <div className="p-2.5 rounded-xl bg-[#F59E0B]/15 text-[#F59E0B] shrink-0">
+            <div className="flex items-start gap-4 p-4 rounded-xl bg-white border border-[#E2E8F0] shadow-sm">
+              <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
                 <Clock className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="min-w-0">
-                <span className="text-[11px] text-[#64748B] block font-medium">Operating Hours</span>
+                <span className="text-[11px] text-[#64748B] block font-medium">
+                  {lang === 'bn' ? 'সার্ভিস সময়' : 'Service Hours'}
+                </span>
                 <span className="text-xs font-semibold text-[#123047]">
-                  {lang === 'bn' ? (business.operatingHoursBn || 'প্রতিদিন সকাল ৮:০০টা – রাত ১০:০০টা') : (business.operatingHours || 'Saturday - Friday: 8:00 AM - 10:00 PM')}
+                  {lang === 'bn' ? (business.operatingHoursBn || 'সপ্তাহে ৭ দিন, সকাল ৮টা–রাত ৮টা') : (business.operatingHours || '7 Days a Week, 8 AM – 8 PM')}
                 </span>
               </div>
             </div>
@@ -108,13 +117,15 @@ export const ContactPage: React.FC = () => {
             {business.email && (
               <a
                 href={`mailto:${business.email}`}
-                className="flex items-start gap-4 p-4 rounded-2xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm focus-visible:outline-2 focus-visible:outline-[#0D9488]"
+                className="flex items-start gap-4 p-4 rounded-xl bg-white border border-[#E2E8F0] hover:border-[#0D9488] transition-all shadow-sm focus-visible:outline-2 focus-visible:outline-[#0D9488]"
               >
                 <div className="p-2.5 rounded-xl bg-[#E8F5F3] text-[#0D9488] shrink-0">
                   <Mail className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
-                  <span className="text-[11px] text-[#64748B] block font-medium">Email Support</span>
+                  <span className="text-[11px] text-[#64748B] block font-medium">
+                    {lang === 'bn' ? 'ইমেইল' : 'Email'}
+                  </span>
                   <span className="text-xs font-semibold text-[#123047] break-all">{business.email}</span>
                 </div>
               </a>

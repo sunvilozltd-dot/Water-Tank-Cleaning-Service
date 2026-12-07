@@ -1,57 +1,7 @@
 import { ServiceItem, FaqItem, ReviewItem, ProcessStep, AreaInfo, ArticleItem } from '../types';
-import { getProductionDomain, DEFAULT_GOOGLE_CONFIG } from '../config/siteDomain';
+import { SUNVILOZ_BUSINESS_CONFIG } from '../config/businessConfig';
 
-export const BUSINESS_CONFIG = {
-  name: 'Sunviloz Clean Care',
-  tagline: 'Professional Water Tank & Pipeline Cleaning Service in Dhaka',
-  taglineBn: 'ঢাকা ও আশপাশের এলাকায় পেশাদার পানির ট্যাংক ও পাইপলাইন পরিষ্কার সার্ভিস',
-  
-  // Contact Configuration (Central & Configurable)
-  phone: '+8809649112288',
-  displayPhone: '09649-112288',
-  whatsappNumber: '8801609999612',
-  whatsappUrl: 'https://wa.me/8801609999612',
-  messengerUrl: 'https://m.me/sunvilozcleancare',
-  email: 'sunvilozltd@gmail.com',
-  address: 'Dhaka, Narayanganj, Gazipur & Savar',
-  operatingHours: '8:00 AM - 8:00 PM (Everyday, 7 Days a week)',
-  operatingHoursBn: 'সকাল ৮:০০ - রাত ৮:০০ (সপ্তাহের ৭ দিন খোলা)',
-  
-  // Google Business Profile & Maps Config (Configurable & Verified by Admin)
-  gbpVerified: false,
-  googleBusinessProfileUrl: DEFAULT_GOOGLE_CONFIG.businessProfileUrl,
-  googleReviewsUrl: DEFAULT_GOOGLE_CONFIG.reviewsUrl,
-  googleMapsDirectionsUrl: DEFAULT_GOOGLE_CONFIG.directionsUrl,
-
-  // SEO & Verification Config
-  googleSiteVerification: '',
-  bingSiteVerification: '',
-  googleAnalyticsId: '',
-  metaPixelId: '',
-  canonicalBaseUrl: getProductionDomain(),
-
-  // Value propositions
-  trustBadges: [
-    { en: 'Professional Cleaning Team', bn: 'প্রশিক্ষিত প্রফেশনাল টিম' },
-    { en: 'Rooftop & Underground Tanks', bn: 'রূফটপ ও আন্ডারগ্রাউন্ড ট্যাংক' },
-    { en: 'Residential & Commercial Service', bn: 'আবাসিক ও বাণিজ্যিক ভবন' },
-    { en: 'Transparent Quotation', bn: 'স্বচ্ছ ও সাশ্রয়ী কোটেশন' },
-  ],
-
-  // Pricing configuration (0 = quote upon review until Admin sets verified pricing)
-  pricing: {
-    rooftopStartingPrice: 0,
-    rooftopPvcStartingPrice: 0,
-    rooftopRccStartingPrice: 0,
-    undergroundStartingPrice: 0,
-    bothStartingPrice: 0,
-    pipelineStartingPrice: 0,
-    maintenanceAnnualPrice: 0,
-    buildingBulkStartingPrice: 0,
-    disclaimerEn: 'Final pricing depends on tank size, material, number of tanks, location, accessibility and cleaning requirements.',
-    disclaimerBn: 'ট্যাংকের ধরন, ধারণক্ষমতা, সংখ্যা, অবস্থান ও ময়লার পরিমাণের ওপর ভিত্তি করে চূড়ান্ত কোটেশন নির্ধারিত হয়।'
-  }
-};
+export const BUSINESS_CONFIG = SUNVILOZ_BUSINESS_CONFIG;
 
 export const DHAKA_AREAS: AreaInfo[] = [
   { name: 'Kuril', nameBn: 'কুড়িল', zone: 'North Dhaka', active: true, typicalResponseTime: 'Scheduled Booking' },
@@ -1071,8 +1021,8 @@ export const FAQS_DATA: FaqItem[] = [
     id: 10,
     question: 'How can I book your service?',
     questionBn: 'কীভাবে বুকিং বা কোটেশন নেওয়া যাবে?',
-    answer: 'Booking is simple! You can fill out our Quick Quote form on this website, call our hotline directly at 09649-112288, or send us a message on WhatsApp (01609-999612) or Messenger. We will confirm your location, tank details, preferred time slot, and provide a transparent quote.',
-    answerBn: 'খুব সহজ! ওয়েবসাইটের কোটেশন বাটনে চাপুন, অথবা সরাসরি হটলাইন 09649-112288 নম্বরে কল করুন বা 01609-999612 নম্বরে হোয়াটসঅ্যাপ করুন। আপনার ঠিকানা ও ট্যাংকের বিবরণ দিলে দ্রুত শিডিউল ও কোটেশন দেওয়া হবে।',
+    answer: 'Booking is simple. You can submit our Free Quote form on this website, call us directly at 01609-999612, or message us on WhatsApp at 01609-999612. Once you share your area and tank details, we confirm your schedule and share a written quotation.',
+    answerBn: 'খুব সহজ। ওয়েবসাইটের ফ্রি কোটেশন ফর্ম পূরণ করুন, অথবা সরাসরি 01609-999612 নম্বরে কল বা WhatsApp করুন। আপনার এলাকা ও ট্যাংকের বিবরণ দিলে দ্রুত শিডিউল ও লিখিত কোটেশন জানানো হবে।',
     category: 'Booking'
   }
 ];

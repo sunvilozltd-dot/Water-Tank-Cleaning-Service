@@ -10,7 +10,8 @@ export interface SpecialOfferItem {
 }
 
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { isSupabaseConfigured } from './supabaseConfig';
+const getSupabaseClient = async () => (await import('./supabaseClient')).supabase;
 
 const STORAGE_KEY = 'sunviloz_special_offers_v2';
 export const SPECIAL_OFFERS_CHANGE_EVENT = 'sunviloz_special_offers_changed';
@@ -109,6 +110,7 @@ export const fetchSpecialOffersFromSupabase = async (): Promise<SpecialOfferItem
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const { data, error } = await supabase
         .from('special_offers')
         .select('*')
@@ -140,6 +142,7 @@ export const saveSpecialOffers = async (offers: SpecialOfferItem[]): Promise<boo
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const rows = offers.map(mapOfferToRow);
       const { error } = await supabase.from('special_offers').upsert(rows, { onConflict: 'id' });
       if (error) {
@@ -179,6 +182,7 @@ export const deleteSpecialOffer = async (id: string): Promise<boolean> => {
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       await supabase.from('special_offers').delete().eq('id', id);
     } catch (err) {
       console.warn('Failed to delete special offer from Supabase:', err);

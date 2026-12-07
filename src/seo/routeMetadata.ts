@@ -1,6 +1,10 @@
 import { BUSINESS_CONFIG, FAQS_DATA } from '../data/config';
 import { PROBLEM_QA_ITEMS } from '../data/problemQaData';
 import { INITIAL_SERVICES_FAQS } from '../utils/servicesFaqStore';
+import { INITIAL_SERVICES } from '../utils/servicesStore';
+import { INITIAL_BLOG_POSTS } from '../utils/blogStore';
+import { DEFAULT_SERVICE_ZONES, DEFAULT_ZONE_AREAS } from '../services/zoneContentService';
+import { resolveHeroCarouselSlides } from '../config/heroSlides';
 import {
   LiveSeoDataset,
   getCanonicalBaseUrl,
@@ -8,11 +12,12 @@ import {
 } from './siteDataFetcher';
 import { escapeAttr, safeJsonForHtmlScript } from './safeSerialize';
 import {
+  FOOTER_HOTLINE_DISPLAY,
+  FOOTER_HOTLINE_E164,
   resolveAuthoritativeHotline,
   resolveAuthoritativeHotlineDisplay
 } from './seoResolver';
 import { buildCoreRouteDefaults, resolveRouteMetadata } from './sharedRouteMetadata';
-import { resolvePublishedCoverMedia } from '../utils/coverMedia';
 
 export interface ResolvedSeoRoute {
   path: string;
@@ -519,33 +524,8 @@ export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteRes
     return { kind: 'redirect', destination: `/blog/${slug}`, statusCode: 301 };
   }
 
-  // 3. Hub pages that depend directly on live tables — return 503 if unrecovered DB outage
-  if (cleanPath === '/blog' && status && !isSliceAvailable(status, 'blogPosts')) {
-    return {
-      kind: 'unavailable',
-      statusCode: 503,
-      reason: 'Blog database query failed without fallback snapshot.'
-    };
-  }
-  if (
-    cleanPath === '/service-areas' &&
-    status &&
-    !isSliceAvailable(status, 'areas') &&
-    !isSliceAvailable(status, 'zones')
-  ) {
-    return {
-      kind: 'unavailable',
-      statusCode: 503,
-      reason: 'Service areas database query failed without fallback snapshot.'
-    };
-  }
-  if (cleanPath === '/services' && status && !isSliceAvailable(status, 'services')) {
-    return {
-      kind: 'unavailable',
-      statusCode: 503,
-      reason: 'Services database query failed without fallback snapshot.'
-    };
-  }
+  // 3. Portfolio remains DB-only; public hubs (/, /services, /service-areas, /blog)
+  // always stay available with HTTP 200 using published fallback snapshots during outages or unconfigured states.
   if (
     (cleanPath === '/portfolio' || cleanPath.startsWith('/portfolio/')) &&
     status &&
@@ -558,14 +538,23 @@ export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteRes
     };
   }
 
-  // 4. Match published route
+  // 4. Match published route (includes /, /services, /service-areas, /blog, core service pages, and matched DB slugs)
   const allRoutes = buildAllRoutes(dataset);
   const matched = allRoutes.find(r => r.path === cleanPath);
   if (matched) {
     let fromLkg = Boolean(status?.usedLastKnownGood);
-    if (cleanPath.startsWith('/blog/') && stale.has('blogPosts')) fromLkg = true;
-    if (cleanPath.startsWith('/service-areas/') && stale.has('areas')) fromLkg = true;
-    if (cleanPath.startsWith('/services/') && stale.has('services')) fromLkg = true;
+    if (cleanPath === '/' && status && (!status.configured || !isSliceAvailable(status, 'siteSettings'))) {
+      fromLkg = true;
+    }
+    if ((cleanPath === '/blog' || cleanPath.startsWith('/blog/')) && (stale.has('blogPosts') || (status && !isSliceAvailable(status, 'blogPosts')))) {
+      fromLkg = true;
+    }
+    if ((cleanPath === '/service-areas' || cleanPath.startsWith('/service-areas/')) && (stale.has('areas') || (status && !isSliceAvailable(status, 'areas') && !isSliceAvailable(status, 'zones')))) {
+      fromLkg = true;
+    }
+    if ((cleanPath === '/services' || cleanPath.startsWith('/services/')) && (stale.has('services') || (status && !isSliceAvailable(status, 'services')))) {
+      fromLkg = true;
+    }
     if (
       (cleanPath === '/portfolio' || cleanPath.startsWith('/portfolio/')) &&
       stale.has('caseStudies')
@@ -575,17 +564,23 @@ export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteRes
     return { kind: 'page', statusCode: 200, route: matched, fromLastKnownGood: fromLkg };
   }
 
-  // 5. Distinguish true 404 from database/query failures for dynamic routes or unknown redirect paths
-  if (status) {
+  // 5. Preserve distinction between confirmed missing DB detail record (404) and temporary outage / unconfigured DB (503)
+  const isBlogDetail = cleanPath.startsWith('/blog/');
+  const isAreaDetail = cleanPath.startsWith('/service-areas/');
+  const isServiceDetail = cleanPath.startsWith('/services/');
+  const isPortfolioDetail = cleanPath.startsWith('/portfolio/');
+  const isDatabaseDetailRoute = isBlogDetail || isAreaDetail || isServiceDetail || isPortfolioDetail;
+
+  if (status && isDatabaseDetailRoute) {
     if (!status.configured) {
       return {
         kind: 'unavailable',
         statusCode: 503,
-        reason: 'Database client is not configured.'
+        reason: 'Unable to verify database-backed detail slug because database client is not configured.'
       };
     }
 
-    if (cleanPath.startsWith('/blog/') && !status.blogPostsOk) {
+    if (isBlogDetail && !status.blogPostsOk) {
       return {
         kind: 'unavailable',
         statusCode: 503,
@@ -593,7 +588,7 @@ export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteRes
       };
     }
 
-    if (cleanPath.startsWith('/service-areas/') && !status.areasOk) {
+    if (isAreaDetail && !status.areasOk) {
       return {
         kind: 'unavailable',
         statusCode: 503,
@@ -601,7 +596,7 @@ export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteRes
       };
     }
 
-    if (cleanPath.startsWith('/services/') && !status.servicesOk) {
+    if (isServiceDetail && !status.servicesOk) {
       return {
         kind: 'unavailable',
         statusCode: 503,
@@ -609,24 +604,16 @@ export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteRes
       };
     }
 
-    if (cleanPath.startsWith('/portfolio/') && !status.caseStudiesOk) {
+    if (isPortfolioDetail && !status.caseStudiesOk) {
       return {
         kind: 'unavailable',
         statusCode: 503,
         reason: 'Unable to verify case study slug due to database query failure.'
       };
     }
-
-    if (!status.redirectsOk) {
-      return {
-        kind: 'unavailable',
-        statusCode: 503,
-        reason: 'Unable to verify redirect rules due to database query failure.'
-      };
-    }
   }
 
-  // 6. Authoritatively missing URL (all relevant queries succeeded) -> true 404
+  // 6. Truly unknown URLs and confirmed missing detail records -> HTTP 404
   return { kind: 'not_found', statusCode: 404 };
 }
 
@@ -738,8 +725,9 @@ function renderCrawlableBody(route: ResolvedSeoRoute, dataset: LiveSeoDataset, b
         <div>
           <strong style="color: #FFFFFF;">SUNVILOZ CLEAN CARE</strong> — Water Tank &amp; Pipeline Cleaning Service
         </div>
-        <div>
-          হটলাইন: <a href="tel:${escapeAttr(phone)}" style="color: #38BDF8; text-decoration: none; font-weight: bold;">${escapeAttr(displayPhone)}</a>
+        <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center;">
+          <span>ফোন: <a href="tel:${escapeAttr(phone)}" style="color: #38BDF8; text-decoration: none; font-weight: bold;">${escapeAttr(displayPhone)}</a></span>
+          <span>হটলাইন: <a href="tel:${escapeAttr(FOOTER_HOTLINE_E164)}" style="color: #CBD5E1; text-decoration: none; font-weight: 600;">${escapeAttr(FOOTER_HOTLINE_DISPLAY)}</a></span>
         </div>
       </div>
     </footer>
@@ -837,18 +825,28 @@ export function renderRouteHtmlFromTemplate(
     extraMetaTags.push(`<meta name="msvalidate.01" content="${escapeAttr(biz.bingSiteVerification.trim())}" />`);
   }
   if (route.path === '/') {
-    const heroSec = dataset.homepageSections.find(
-      s => s.sectionKey === 'hero' || s.id === 'sec-hero'
-    );
-    const primarySlot = resolvePublishedCoverMedia(heroSec, dataset.siteConfig?.hero).activeSlots[0];
-    if (primarySlot) {
-      if (primarySlot.posterUrl) {
+    const mergedHeroImages = {
+      ...(dataset.siteConfig?.images || {}),
+      ...(dataset.imageRegistry?.siteImages || {})
+    };
+    const managedHeroSlides =
+      dataset.imageRegistry?.heroSlides ?? dataset.siteConfig?.hero?.slides;
+    const firstPublishedSlide = resolveHeroCarouselSlides(
+      mergedHeroImages,
+      managedHeroSlides
+    )[0];
+
+    if (firstPublishedSlide?.url) {
+      if (firstPublishedSlide.mobileUrl) {
         extraMetaTags.push(
-          `<link rel="preload" as="image" href="${escapeAttr(primarySlot.posterUrl)}" fetchpriority="high" />`
+          `<link rel="preload" as="image" href="${escapeAttr(firstPublishedSlide.mobileUrl)}" media="(max-width: 767px)" fetchpriority="high" />`
         );
-      } else if (primarySlot.youtubeId) {
         extraMetaTags.push(
-          `<link rel="preload" as="image" href="https://i.ytimg.com/vi_webp/${escapeAttr(primarySlot.youtubeId)}/hqdefault.webp" type="image/webp" fetchpriority="high" />`
+          `<link rel="preload" as="image" href="${escapeAttr(firstPublishedSlide.url)}" media="(min-width: 768px)" fetchpriority="high" />`
+        );
+      } else {
+        extraMetaTags.push(
+          `<link rel="preload" as="image" href="${escapeAttr(firstPublishedSlide.url)}" fetchpriority="high" />`
         );
       }
     }
@@ -1016,35 +1014,66 @@ export function renderRouteHtmlFromTemplate(
       `window.__INITIAL_IMAGE_REGISTRY__ = ${safeJsonForHtmlScript(dataset.imageRegistry)};`
     );
   }
+  const isPublicHubFallback =
+    route.path === '/' ||
+    route.path === '/services' ||
+    route.path === '/service-areas' ||
+    route.path === '/blog';
+
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'servicesFaqs')) {
     snapshotScripts.push(
       `window.__INITIAL_SERVICES_FAQS__ = ${safeJsonForHtmlScript(dataset.servicesFaqs)};`
     );
+  } else if (isPublicHubFallback) {
+    snapshotScripts.push(
+      `window.__INITIAL_SERVICES_FAQS__ = ${safeJsonForHtmlScript(INITIAL_SERVICES_FAQS)};`
+    );
   }
+
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'services')) {
     const publicServices = dataset.services.filter(s => s.is_active !== false);
     snapshotScripts.push(
       `window.__INITIAL_SERVICES__ = ${safeJsonForHtmlScript(publicServices)};`
     );
+  } else if (isPublicHubFallback) {
+    snapshotScripts.push(
+      `window.__INITIAL_SERVICES__ = ${safeJsonForHtmlScript(INITIAL_SERVICES)};`
+    );
   }
+
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'blogPosts')) {
     const publicPosts = dataset.blogPosts.filter(p => p.published !== false);
     snapshotScripts.push(
       `window.__INITIAL_BLOG_POSTS__ = ${safeJsonForHtmlScript(publicPosts)};`
     );
+  } else if (isPublicHubFallback) {
+    snapshotScripts.push(
+      `window.__INITIAL_BLOG_POSTS__ = ${safeJsonForHtmlScript(INITIAL_BLOG_POSTS.filter(p => p.published !== false))};`
+    );
   }
+
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'zones')) {
     const publicZones = dataset.zones.filter(z => z.isVisible !== false && z.status !== 'draft');
     snapshotScripts.push(
       `window.__INITIAL_ZONES__ = ${safeJsonForHtmlScript(publicZones)};`
     );
+  } else if (isPublicHubFallback) {
+    snapshotScripts.push(
+      `window.__INITIAL_ZONES__ = ${safeJsonForHtmlScript(DEFAULT_SERVICE_ZONES)};`
+    );
   }
+
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'areas')) {
     const publicAreas = dataset.areas.filter(a => a.isVisible !== false && a.status === 'published');
     snapshotScripts.push(
       `window.__INITIAL_AREAS__ = ${safeJsonForHtmlScript(publicAreas)};`
     );
+  } else if (isPublicHubFallback) {
+    snapshotScripts.push(
+      `window.__INITIAL_AREAS__ = ${safeJsonForHtmlScript(DEFAULT_ZONE_AREAS)};`
+    );
   }
+
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'caseStudies')) {
     const publicCases = (dataset.caseStudies || []).filter(
       c => c.status === 'published' && c.customerConsentGranted === true

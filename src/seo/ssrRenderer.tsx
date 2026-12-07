@@ -10,6 +10,10 @@ import {
   isSliceAvailable,
   stripSecretsFromSiteConfig
 } from './siteDataFetcher';
+import { INITIAL_SERVICES } from '../utils/servicesStore';
+import { INITIAL_BLOG_POSTS } from '../utils/blogStore';
+import { INITIAL_SERVICES_FAQS } from '../utils/servicesFaqStore';
+import { DEFAULT_SERVICE_ZONES, DEFAULT_ZONE_AREAS } from '../services/zoneContentService';
 
 // Synchronous page imports for Node/Serverless SSR (bypasses React.lazy Suspense fallbacks)
 import { AboutPage } from '../pages/AboutPage';
@@ -32,6 +36,9 @@ import { ReviewsPage } from '../pages/ReviewsPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 
 // Synchronous below-the-fold homepage sections for complete homepage SSR
+import { BeforeAfterSection } from '../components/BeforeAfterSection';
+import { CleaningProcessSection } from '../components/CleaningProcessSection';
+import { WorkVideoSection } from '../components/WorkVideoSection';
 import { AboutPreviewSection } from '../components/AboutPreviewSection';
 import { WhyChooseUsSection } from '../components/WhyChooseUsSection';
 import { AllServicesFaqSection } from '../components/AllServicesFaqSection';
@@ -67,6 +74,9 @@ export const SSR_PAGE_COMPONENTS: SsrPageComponents = {
 };
 
 export const SSR_HOMEPAGE_SECTIONS: SsrHomepageSectionComponents = {
+  BeforeAfterSection,
+  CleaningProcessSection,
+  WorkVideoSection,
   AboutPreviewSection,
   WhyChooseUsSection,
   AllServicesFaqSection,
@@ -166,6 +176,12 @@ export function renderSsrAppRootHtml(routePath: string, dataset: LiveSeoDataset)
   };
 
   try {
+    const isPublicHubFallback =
+      cleanPathname === '/' ||
+      cleanPathname === '/services' ||
+      cleanPathname === '/service-areas' ||
+      cleanPathname === '/blog';
+
     const hasHomepage = dataset.homepageSections && dataset.homepageSections.length > 0;
     assignSnapshot('__INITIAL_HOMEPAGE_SECTIONS__', hasHomepage ? dataset.homepageSections : undefined);
     assignSnapshot('__HOMEPAGE_REVISION__', hasHomepage ? dataset.homepageRevision : undefined);
@@ -175,30 +191,40 @@ export function renderSsrAppRootHtml(routePath: string, dataset: LiveSeoDataset)
       '__INITIAL_SERVICES_FAQS__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'servicesFaqs')
         ? dataset.servicesFaqs
+        : isPublicHubFallback
+        ? INITIAL_SERVICES_FAQS
         : undefined
     );
     assignSnapshot(
       '__INITIAL_SERVICES__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'services')
         ? dataset.services.filter(s => s.is_active !== false)
+        : isPublicHubFallback
+        ? INITIAL_SERVICES
         : undefined
     );
     assignSnapshot(
       '__INITIAL_BLOG_POSTS__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'blogPosts')
         ? dataset.blogPosts.filter(p => p.published !== false)
+        : isPublicHubFallback
+        ? INITIAL_BLOG_POSTS.filter(p => p.published !== false)
         : undefined
     );
     assignSnapshot(
       '__INITIAL_ZONES__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'zones')
         ? dataset.zones.filter(z => z.isVisible !== false && z.status !== 'draft')
+        : isPublicHubFallback
+        ? DEFAULT_SERVICE_ZONES
         : undefined
     );
     assignSnapshot(
       '__INITIAL_AREAS__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'areas')
         ? dataset.areas.filter(a => a.isVisible !== false && a.status === 'published')
+        : isPublicHubFallback
+        ? DEFAULT_ZONE_AREAS
         : undefined
     );
     assignSnapshot(

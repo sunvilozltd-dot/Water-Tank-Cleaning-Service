@@ -1,12 +1,5 @@
 import React from 'react';
-import { 
-  Wrench, 
-  MessageCircle, 
-  ShieldCheck, 
-  Building2, 
-  FileText, 
-  Clock
-} from 'lucide-react';
+import { Wrench, ShieldCheck, MessageCircle, Building2 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
 export const WhyChooseUsSection: React.FC = () => {
@@ -15,131 +8,79 @@ export const WhyChooseUsSection: React.FC = () => {
   const benefits = [
     {
       icon: Wrench,
-      num: '01',
-      titleEn: 'Appropriate Cleaning Equipment',
-      titleBn: 'উপযুক্ত আধুনিক ইকুইপমেন্ট',
-      descEn: 'We utilize rotary pressure jet washers, submersible sludge evacuation pumps, and pipe flushing systems suited for each job.',
-      descBn: 'কাজের প্রয়োজন অনুযায়ী রোটারি প্রেসার জেট, সাবমারসিবল স্লাজ পাম্প ও এয়ার-ওয়াটার পাইপলাইনার ব্যবহৃত হয়।'
+      titleBn: 'উপযুক্ত আধুনিক যন্ত্রপাতি',
+      titleEn: 'Dedicated Cleaning Equipment',
+      descBn: 'সাবমার্সিবল পাম্প, হাই-প্রেশার ওয়াটার জেট ও নিরাপদ ব্রাশ ব্যবহার করে ট্যাংক পরিষ্কার করা হয়।',
+      descEn: 'We clean tanks with submersible pumps, high-pressure water jets, and surface-safe scrubbing tools.'
     },
     {
       icon: ShieldCheck,
-      num: '02',
-      titleEn: 'Professional Cleaning Process',
-      titleBn: 'বিজ্ঞানসম্মত পেশাদার পদ্ধতি',
-      descEn: 'Step-by-step cleaning from surface assessment, sediment evacuation, scrubbing, and sanitizing with food-contact safe products.',
-      descBn: 'ট্যাংক পরিদর্শন, তলদেশের পলি নিষ্কাশন, প্রাচীর স্কাউরিং এবং নিরাপদ স্যানিটাইজিং নিশ্চিত করা হয়।'
+      titleBn: 'ধাপে ধাপে পরিষ্কার পদ্ধতি',
+      titleEn: 'Structured Cleaning Process',
+      descBn: 'বায়ু চলাচল নিশ্চিত করা থেকে শুরু করে স্লাজ অপসারণ, ধোয়া ও কোয়ালিটি চেক প্রতিটি ধাপ মানা হয়।',
+      descEn: 'Every job follows a clear sequence from ventilation and sludge removal to final rinse and inspection.'
     },
     {
       icon: MessageCircle,
-      num: '03',
-      titleEn: 'Convenient Booking via WhatsApp',
-      titleBn: 'সহজ WhatsApp ও কল বুকিং',
-      descEn: 'Send photos, location, and property specifications over WhatsApp for quick consultation and schedule confirmation.',
-      descBn: 'ট্যাংকের ছবি, ধারণক্ষমতা ও লোকেশন WhatsApp-এ পাঠিয়ে সহজেই বুকিং ও শিডিউল নিশ্চিত করা যায়।'
-    },
-    {
-      icon: FileText,
-      num: '04',
-      titleEn: 'Clear Communication & Quotes',
-      titleBn: 'স্বচ্ছ মূল্য ও সরাসরি আলোচনা',
-      descEn: 'Transparent price quotes based on actual tank capacity, condition, and access prior to starting any cleaning work.',
-      descBn: 'কাজের পরিধি, ট্যাংকের আকার ও বাস্তব অবস্থা অনুযায়ী পরিষ্কার ও পূর্বনির্ধারিত কোটেশন প্রদান করা হয়।'
+      titleBn: 'সহজ WhatsApp বুকিং',
+      titleEn: 'Convenient WhatsApp Booking',
+      descBn: 'ট্যাংকের বিবরণ বা ছবি পাঠালেই দ্রুত লিখিত কোটেশন ও সুবিধাজনক সময় নির্ধারণ করা যায়।',
+      descEn: 'Share tank details or photos on WhatsApp for a written quotation and quick scheduling.'
     },
     {
       icon: Building2,
-      num: '05',
-      titleEn: 'Residential & Commercial Options',
-      titleBn: 'বাসা ও বাণিজ্যিক উভয় ভবনের সুবিধা',
-      descEn: 'Tailored solutions for single-family homes, multi-story apartment communities, offices, and commercial establishments.',
-      descBn: 'আবাসিক অ্যাপার্টমেন্ট, ব্যক্তি মালিকানাধীন বাড়ি, করপোরেট অফিস ও বাণিজ্যিক প্রতিষ্ঠানের জন্য উপযোগী প্যাকেজ।'
-    },
-    {
-      icon: Clock,
-      num: '06',
-      titleEn: 'After-Service Guidance',
-      titleBn: 'সার্ভিস পরবর্তী প্রয়োজনীয় পরামর্শ',
-      descEn: 'Guidance on proper tank refilling, ventilation, routine maintenance intervals, and clean water usage advice.',
-      descBn: 'ট্যাংক রিফিলিং সময়, পরবর্তী ক্লিনিং ইন্টারভ্যাল এবং পানি সংরক্ষণ ব্যবস্থার সঠিক রক্ষণাবেক্ষণ পরামর্শ।'
+      titleBn: 'আবাসিক ও বাণিজ্যিক সেবা',
+      titleEn: 'Residential & Commercial Service',
+      descBn: 'বাসাবাড়ি, অ্যাপার্টমেন্ট ভবন, অফিস, হাসপাতাল ও শিক্ষা প্রতিষ্ঠানের ট্যাংকের জন্য উপযোগী সেবা।',
+      descEn: 'Suitable for homes, apartment buildings, offices, hospitals, and educational institutions.'
     }
   ];
 
   return (
-    <section 
-      className="py-16 sm:py-24 bg-[#F5FAFC] border-b border-[#E2E8F0] relative overflow-hidden" 
-      id="why-us" 
+    <section
+      className="py-12 sm:py-20 bg-[#F5FAFC] border-b border-[#E2E8F0]"
+      id="why-us"
       aria-labelledby="why-heading"
     >
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Header */}
-        <div className="max-w-3xl mx-auto text-center mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-[#0D9488] uppercase mb-2 bg-[#E8F5F3] px-3.5 py-1 rounded-full border border-[#0D9488]/30">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#0D9488] animate-pulse" aria-hidden="true" />
-            <span>{lang === 'bn' ? 'আমাদের বিশেষত্ব' : 'Our Capabilities'}</span>
-          </div>
-
-          <h2 
-            id="why-heading" 
-            className="text-2xl sm:text-3xl md:text-4xl font-black text-[#123047] tracking-tight"
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-2xl mx-auto text-center mb-10 sm:mb-12">
+          <h2
+            id="why-heading"
+            className="text-2xl sm:text-3xl font-extrabold text-[#123047] tracking-tight"
           >
-            Why SUNVILOZ Clean Care?
+            {lang === 'bn' ? 'কেন সানভিলোজ ক্লিন কেয়ার?' : 'Why Sunviloz Clean Care?'}
           </h2>
-
-          <div className="w-20 h-1 bg-gradient-to-r from-transparent via-[#0D9488] to-transparent mx-auto my-3.5 rounded-full" />
-
-          <p className="text-sm sm:text-base text-[#64748B] leading-relaxed">
-            {lang === 'bn' 
-              ? 'বাস্তবসম্মত অভিজ্ঞতা, প্রয়োজনীয় ইকুইপমেন্ট এবং গ্রাহক-কেন্দ্রিক সেবার সমন্বয়ে আমরা প্রদান করি নির্ভরযোগ্য পরিচ্ছন্নতা।'
-              : 'Delivering dependable, professional cleaning through genuine operational competence, appropriate machinery, and clear customer coordination.'}
+          <p className="text-sm sm:text-base text-[#64748B] mt-2.5 leading-relaxed">
+            {lang === 'bn'
+              ? 'প্রয়োজনীয় যন্ত্রপাতি, সুশৃঙ্খল পদ্ধতি এবং স্পষ্ট যোগাযোগের মাধ্যমে নির্ভরযোগ্য ট্যাংক পরিষ্কার সেবা।'
+              : 'Dependable tank cleaning delivered with proper equipment, a structured method, and clear communication.'}
           </p>
         </div>
 
-        {/* 6 Benefit Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {benefits.map((item) => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {benefits.map((item, idx) => {
             const IconComp = item.icon;
-
             return (
               <div
-                key={item.num}
-                className="bg-white rounded-2xl p-6 sm:p-7 border border-[#E2E8F0] hover:border-[#0D9488]/40 shadow-sm hover:shadow-md transition-all duration-300 group flex flex-col justify-between"
+                key={idx}
+                className="bg-white rounded-xl p-6 border border-[#E2E8F0] shadow-xs flex flex-col gap-3"
               >
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div 
-                      className="w-12 h-12 rounded-xl bg-[#E8F5F3] border border-[#0D9488]/20 text-[#0D9488] group-hover:bg-[#0D9488] group-hover:text-white transition-all flex items-center justify-center shadow-xs" 
-                      aria-hidden="true"
-                    >
-                      <IconComp className="w-6 h-6 transition-transform group-hover:scale-110" />
-                    </div>
-                    <span className="font-mono text-xl font-bold text-[#0D9488]/40 group-hover:text-[#0D9488] transition-colors">
-                      {item.num}
-                    </span>
-                  </div>
-
-                  <h3 className="text-base sm:text-lg font-bold text-[#123047] leading-snug group-hover:text-[#0D9488] transition-colors">
-                    {item.titleEn}
-                  </h3>
-                  
-                  {item.titleBn && (
-                    <p className="text-xs sm:text-sm font-semibold text-[#0D9488] mt-1 mb-2.5">
-                      {item.titleBn}
-                    </p>
-                  )}
-
-                  <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                    {lang === 'bn' ? item.descBn : item.descEn}
-                  </p>
+                <div
+                  className="w-11 h-11 rounded-xl bg-[#E8F5F3] text-[#0F766E] flex items-center justify-center shrink-0"
+                  aria-hidden="true"
+                >
+                  <IconComp className="w-5 h-5" />
                 </div>
-
-                <div className="pt-4 mt-4 border-t border-[#E2E8F0] flex items-center gap-1.5 text-xs font-semibold text-[#0D9488]">
-                  <span>{lang === 'bn' ? 'স্ট্যান্ডার্ড প্র্যাকটিস' : 'Standard Practice'}</span>
-                </div>
+                <h3 className="text-base font-bold text-[#123047] leading-snug">
+                  {lang === 'bn' ? item.titleBn : item.titleEn}
+                </h3>
+                <p className="text-sm text-[#475569] leading-[1.7]">
+                  {lang === 'bn' ? item.descBn : item.descEn}
+                </p>
               </div>
             );
           })}
         </div>
-
       </div>
     </section>
   );

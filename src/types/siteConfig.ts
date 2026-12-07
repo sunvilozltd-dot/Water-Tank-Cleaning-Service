@@ -24,6 +24,28 @@ export interface SectionConfig {
   };
 }
 
+export type HeroSlideObjectPosition =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right';
+
+export interface HeroSlideItem {
+  id: string;
+  url: string;
+  mobileUrl?: string;
+  altBn: string;
+  altEn: string;
+  objectPosition?: HeroSlideObjectPosition;
+  published: boolean;
+  order: number;
+}
+
 export interface HeroConfig {
   headingEn: string;
   headingBn: string;
@@ -39,6 +61,8 @@ export interface HeroConfig {
   ctaCallTextBn: string;
   bgImageUrl?: string;
   bgVideoUrl?: string;
+  slides?: HeroSlideItem[];
+  slidesManaged?: boolean;
   // Hero Dual-Video Customization
   videoEnabled?: boolean;
   videoUrl?: string; // Video 1: Desktop video URL or local path
@@ -84,13 +108,25 @@ export interface BusinessConfig {
   taglineBn: string;
   phone: string;
   displayPhone: string;
+  callHref?: string;
   whatsappNumber: string;
   whatsappUrl: string;
+  footerHotline?: string;
+  footerHotlineDisplay?: string;
+  footerHotlineHref?: string;
   messengerUrl: string;
   email: string;
+  officeAddress?: string;
+  officeAddressBn?: string;
   address: string;
+  serviceCoverageEn?: string;
+  serviceCoverageBn?: string;
+  operatingSinceEn?: string;
+  operatingSinceBn?: string;
   operatingHours: string;
   operatingHoursBn: string;
+  completedJobsCount?: string;
+  tradeLicenseNumber?: string;
   googleSiteVerification?: string;
   bingSiteVerification?: string;
   googleAnalyticsId?: string;
@@ -101,6 +137,20 @@ export interface BusinessConfig {
   googleWriteReviewUrl?: string;
   googleMapsDirectionsUrl?: string;
   canonicalBaseUrl: string;
+  owner?: {
+    name?: string;
+    nameBn?: string;
+    roleEn?: string;
+    roleBn?: string;
+    promiseEn?: string;
+    promiseBn?: string;
+    photoUrl?: string;
+  };
+  startingPrices?: {
+    rooftop?: string;
+    underground?: string;
+    pipeline?: string;
+  };
   trustBadges: { en: string; bn: string }[];
   pricing: {
     rooftopStartingPrice: number;
@@ -152,7 +202,19 @@ export interface SiteImagesConfig {
   logo?: string;
   heroPoster?: string;
   heroBg?: string;
+  heroTeamPhoto?: string;
+  heroSlide1?: string;
+  heroSlide2?: string;
+  heroSlide3?: string;
+  heroSlide4?: string;
+  heroSlide5?: string;
+  heroSlide6?: string;
   aboutStoryImage?: string;
+  ownerPhoto?: string;
+  teamUniformPhoto?: string;
+  teamIdCardPhoto?: string;
+  teamSafetyGearPhoto?: string;
+  sampleCertificateImage?: string;
   popularTankImage?: string;
   popularUndergroundImage?: string;
   popularPipelineImage?: string;
@@ -162,6 +224,16 @@ export interface SiteImagesConfig {
   beforeAfterCase2After?: string;
   beforeAfterCase3Before?: string;
   beforeAfterCase3After?: string;
+  beforeAfterCase4Before?: string;
+  beforeAfterCase4After?: string;
+  cleaningStep1Image?: string;
+  cleaningStep2Image?: string;
+  cleaningStep3Image?: string;
+  cleaningStep4Image?: string;
+  cleaningStep5Image?: string;
+  cleaningStep6Image?: string;
+  cleaningStep7Image?: string;
+  cleaningStep8Image?: string;
 }
 
 export interface FullSiteConfig {

@@ -1,4 +1,8 @@
-import { fetchLiveSeoDataset, LiveSeoDataset } from '../src/seo/siteDataFetcher';
+import {
+  fetchLiveSeoDataset,
+  getRequiredSlicesForPath,
+  LiveSeoDataset
+} from '../src/seo/siteDataFetcher';
 import {
   resolveRoute,
   renderRouteHtmlFromTemplate,
@@ -38,7 +42,7 @@ export async function renderPathToResponse(
   headers: Record<string, string>;
   body: string;
 }> {
-  const dataset = customDataset || (await fetchLiveSeoDataset());
+  const dataset = customDataset || (await fetchLiveSeoDataset(undefined, getRequiredSlicesForPath(rawPath)));
   const resolution = resolveRoute(rawPath, dataset);
 
   if (resolution.kind === 'redirect') {

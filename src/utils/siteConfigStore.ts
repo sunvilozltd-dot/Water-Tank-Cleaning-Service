@@ -8,13 +8,15 @@ import {
   REVIEWS_DATA 
 } from '../data/config';
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { isSupabaseConfigured } from './supabaseConfig';
+const getSupabaseClient = async () => (await import('./supabaseClient')).supabase;
 import { 
   getStoredImageRegistry, 
   fetchCentralImageRegistry, 
   CENTRAL_IMAGES_EVENT,
   isDemoOrStockUrl 
 } from '../services/imageSyncService';
+import { sanitizeHeroSlides } from '../config/heroSlides';
 import {
   DEFAULT_HOME_SEO_DESCRIPTION,
   DEFAULT_HOME_SEO_TITLE,
@@ -22,7 +24,7 @@ import {
   resolveAuthoritativeHotlineDisplay
 } from '../seo/seoResolver';
 
-const SITE_CONFIG_STORAGE_KEY = 'sunviloz_site_master_config_v5';
+const SITE_CONFIG_STORAGE_KEY = 'sunviloz_site_master_config_v6';
 export const SITE_CONFIG_EVENT = 'sunviloz_site_config_changed';
 
 export const DEFAULT_HOMEPAGE_SECTIONS: SectionConfig[] = [
@@ -30,7 +32,7 @@ export const DEFAULT_HOMEPAGE_SECTIONS: SectionConfig[] = [
   { id: 'trust', name: 'Verified Standards & Trust Facts', nameBn: 'প্রমাণিত স্ট্যান্ডার্ড ও সেবা নীতি', enabled: true, order: 2 },
   { id: 'services', name: 'Services Grid & Cards', nameBn: 'সেবাসমূহের তালিকা', enabled: true, order: 3 },
   { id: 'instantEstimation', name: 'Instant Price Estimator', nameBn: 'কোটেশন রিকোয়েস্ট ফর্ম', enabled: true, order: 4 },
-  { id: 'beforeAfter', name: 'Before & After Video & Gallery', nameBn: 'বিফোর/আফটার ফলাফল ও ভিডিও', enabled: true, order: 5 },
+  { id: 'beforeAfter', name: 'Before & After Video & Gallery', nameBn: 'বিফোর/আফটার ফলাফল ও ভিডিও', enabled: false, order: 5 },
   { id: 'process', name: 'Cleaning Process Steps', nameBn: 'ক্লিনিংয়ের বিজ্ঞানসম্মত ধাপ', enabled: true, order: 6 },
   { id: 'serviceArea', name: 'Dhaka Service Areas & Coverage', nameBn: 'ঢাকা শহরের কভারেজ এলাকা', enabled: true, order: 7 },
   { id: 'reviews', name: 'Customer Reviews & Feedback', nameBn: 'গ্রাহকদের বাস্তব রিভিউ', enabled: true, order: 9 },
@@ -51,11 +53,11 @@ export const DEFAULT_HERO_CONFIG: HeroConfig = {
   subheadlineBn: 'নিয়মিত পানির ট্যাংক পরিষ্কার রাখা আপনার ও পরিবারের সুস্থতার জন্য জরুরি। আপনার ট্যাংকের তথ্য জানিয়ে রিকোয়েস্ট করুন, আমাদের টিম সঠিক কোটেশন প্রদান করবে।',
   servingAreaBadgeEn: 'Serving All Areas Across Dhaka',
   servingAreaBadgeBn: 'ঢাকা শহরের সকল এলাকায় সার্ভিস প্রদান',
-  ctaQuoteTextEn: 'Request a Quote',
-  ctaQuoteTextBn: 'কোটেশন রিকোয়েস্ট করুন',
-  ctaCallTextEn: 'Call 09649-112288',
-  ctaCallTextBn: 'কল করুন 09649-112288',
-  bgImageUrl: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
+  ctaQuoteTextEn: 'Get a Free Quote',
+  ctaQuoteTextBn: 'ফ্রি কোটেশন নিন',
+  ctaCallTextEn: 'Call 01609-999612',
+  ctaCallTextBn: 'কল করুন 01609-999612',
+  bgImageUrl: '',
   // Hero Tri-Video Settings (Responsive Side-by-Side on Desktop, Stacked on Mobile)
   // Configured via Admin Panel and persisted authoritatively in homepage_sections (sec-hero)
   videoEnabled: true,
@@ -124,10 +126,38 @@ export const INITIAL_FULL_SITE_CONFIG: FullSiteConfig = {
   },
   images: {
     heroPoster: '',
-    aboutStoryImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/hero/aboutstoryimage_1794136892339.png',
-    popularTankImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-    popularUndergroundImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png',
-    popularPipelineImage: 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg'
+    heroTeamPhoto: '',
+    heroSlide1: '',
+    heroSlide2: '',
+    heroSlide3: '',
+    heroSlide4: '',
+    heroSlide5: '',
+    heroSlide6: '',
+    aboutStoryImage: '',
+    ownerPhoto: '',
+    teamUniformPhoto: '',
+    teamIdCardPhoto: '',
+    teamSafetyGearPhoto: '',
+    sampleCertificateImage: '',
+    popularTankImage: '',
+    popularUndergroundImage: '',
+    popularPipelineImage: '',
+    beforeAfterCase1Before: '',
+    beforeAfterCase1After: '',
+    beforeAfterCase2Before: '',
+    beforeAfterCase2After: '',
+    beforeAfterCase3Before: '',
+    beforeAfterCase3After: '',
+    beforeAfterCase4Before: '',
+    beforeAfterCase4After: '',
+    cleaningStep1Image: '',
+    cleaningStep2Image: '',
+    cleaningStep3Image: '',
+    cleaningStep4Image: '',
+    cleaningStep5Image: '',
+    cleaningStep6Image: '',
+    cleaningStep7Image: '',
+    cleaningStep8Image: ''
   }
 };
 
@@ -219,26 +249,71 @@ export const sanitizeAndMergeConfig = (parsed: Partial<FullSiteConfig>): FullSit
     ...(imageReg?.siteImages || {})
   };
 
-  const getCleanImg = (val?: string, def?: string) => {
+  const getCleanImg = (val?: string) => {
+    if (val === '') return '';
     if (val && typeof val === 'string' && val.trim() && !isDemoOrStockUrl(val)) {
       return val.trim();
     }
-    return def || '';
+    return '';
   };
 
   const mergedImages = {
-    heroPoster: getCleanImg(rawMerged.heroPoster, ''),
-    aboutStoryImage: getCleanImg(rawMerged.aboutStoryImage, INITIAL_FULL_SITE_CONFIG.images?.aboutStoryImage),
-    popularTankImage: getCleanImg(rawMerged.popularTankImage, INITIAL_FULL_SITE_CONFIG.images?.popularTankImage),
-    popularUndergroundImage: getCleanImg(rawMerged.popularUndergroundImage, INITIAL_FULL_SITE_CONFIG.images?.popularUndergroundImage),
-    popularPipelineImage: getCleanImg(rawMerged.popularPipelineImage, INITIAL_FULL_SITE_CONFIG.images?.popularPipelineImage)
+    logo: getCleanImg(rawMerged.logo),
+    heroPoster: getCleanImg(rawMerged.heroPoster),
+    heroBg: getCleanImg(rawMerged.heroBg),
+    heroTeamPhoto: getCleanImg(rawMerged.heroTeamPhoto),
+    heroSlide1: getCleanImg(rawMerged.heroSlide1),
+    heroSlide2: getCleanImg(rawMerged.heroSlide2),
+    heroSlide3: getCleanImg(rawMerged.heroSlide3),
+    heroSlide4: getCleanImg(rawMerged.heroSlide4),
+    heroSlide5: getCleanImg(rawMerged.heroSlide5),
+    heroSlide6: getCleanImg(rawMerged.heroSlide6),
+    aboutStoryImage: getCleanImg(rawMerged.aboutStoryImage),
+    ownerPhoto: getCleanImg(rawMerged.ownerPhoto),
+    teamUniformPhoto: getCleanImg(rawMerged.teamUniformPhoto),
+    teamIdCardPhoto: getCleanImg(rawMerged.teamIdCardPhoto),
+    teamSafetyGearPhoto: getCleanImg(rawMerged.teamSafetyGearPhoto),
+    sampleCertificateImage: getCleanImg(rawMerged.sampleCertificateImage),
+    popularTankImage: getCleanImg(rawMerged.popularTankImage),
+    popularUndergroundImage: getCleanImg(rawMerged.popularUndergroundImage),
+    popularPipelineImage: getCleanImg(rawMerged.popularPipelineImage),
+    beforeAfterCase1Before: getCleanImg(rawMerged.beforeAfterCase1Before),
+    beforeAfterCase1After: getCleanImg(rawMerged.beforeAfterCase1After),
+    beforeAfterCase2Before: getCleanImg(rawMerged.beforeAfterCase2Before),
+    beforeAfterCase2After: getCleanImg(rawMerged.beforeAfterCase2After),
+    beforeAfterCase3Before: getCleanImg(rawMerged.beforeAfterCase3Before),
+    beforeAfterCase3After: getCleanImg(rawMerged.beforeAfterCase3After),
+    beforeAfterCase4Before: getCleanImg(rawMerged.beforeAfterCase4Before),
+    beforeAfterCase4After: getCleanImg(rawMerged.beforeAfterCase4After),
+    cleaningStep1Image: getCleanImg(rawMerged.cleaningStep1Image),
+    cleaningStep2Image: getCleanImg(rawMerged.cleaningStep2Image),
+    cleaningStep3Image: getCleanImg(rawMerged.cleaningStep3Image),
+    cleaningStep4Image: getCleanImg(rawMerged.cleaningStep4Image),
+    cleaningStep5Image: getCleanImg(rawMerged.cleaningStep5Image),
+    cleaningStep6Image: getCleanImg(rawMerged.cleaningStep6Image),
+    cleaningStep7Image: getCleanImg(rawMerged.cleaningStep7Image),
+    cleaningStep8Image: getCleanImg(rawMerged.cleaningStep8Image)
   };
+
+  const resolvedHeroSlides = Array.isArray(imageReg?.heroSlides)
+    ? sanitizeHeroSlides(imageReg.heroSlides)
+    : Array.isArray(rawHero.slides)
+    ? sanitizeHeroSlides(rawHero.slides)
+    : undefined;
+  const resolvedSlidesManaged =
+    typeof imageReg?.heroSlidesManaged === 'boolean'
+      ? imageReg.heroSlidesManaged
+      : typeof rawHero.slidesManaged === 'boolean'
+      ? rawHero.slidesManaged
+      : undefined;
 
   return {
     business: sanitizedBusiness,
     announcement: { ...INITIAL_FULL_SITE_CONFIG.announcement, ...(parsed.announcement || {}) },
     hero: {
       ...sanitizedHero,
+      ...(resolvedHeroSlides ? { slides: resolvedHeroSlides } : {}),
+      ...(typeof resolvedSlidesManaged === 'boolean' ? { slidesManaged: resolvedSlidesManaged } : {}),
       ...(imageReg?.siteImages?.heroBg && !isDemoOrStockUrl(imageReg.siteImages.heroBg) ? { bgImageUrl: imageReg.siteImages.heroBg } : {})
     },
     sections: mergedSections,
@@ -260,18 +335,19 @@ export const getStoredSiteConfig = (): FullSiteConfig => {
   if (typeof window !== 'undefined' && (window as any).__INITIAL_SITE_CONFIG__) {
     return sanitizeAndMergeConfig((window as any).__INITIAL_SITE_CONFIG__ as Partial<FullSiteConfig>);
   }
-  if (typeof window === 'undefined') return INITIAL_FULL_SITE_CONFIG;
+  if (typeof window === 'undefined') return sanitizeAndMergeConfig({});
   try {
     const raw = safeGetItem(SITE_CONFIG_STORAGE_KEY);
     if (!raw) {
-      safeSetItem(SITE_CONFIG_STORAGE_KEY, JSON.stringify(INITIAL_FULL_SITE_CONFIG));
-      return INITIAL_FULL_SITE_CONFIG;
+      const mergedDefault = sanitizeAndMergeConfig({});
+      safeSetItem(SITE_CONFIG_STORAGE_KEY, JSON.stringify(mergedDefault));
+      return mergedDefault;
     }
     const parsed = JSON.parse(raw) as Partial<FullSiteConfig>;
     return sanitizeAndMergeConfig(parsed);
   } catch (err) {
     console.error('Failed to parse stored site config:', err);
-    return INITIAL_FULL_SITE_CONFIG;
+    return sanitizeAndMergeConfig({});
   }
 };
 
@@ -285,17 +361,21 @@ export const fetchSiteConfigFromSupabase = async (): Promise<FullSiteConfig> => 
   // 1. Authoritative hydration from Supabase Central Image Registry (site-media/config/registry_*.json)
   try {
     const registry = await fetchCentralImageRegistry();
-    if (registry?.siteImages && Object.keys(registry.siteImages).length > 0) {
+    const hasRegistrySiteImages = Boolean(registry?.siteImages && Object.keys(registry.siteImages).length > 0);
+    const hasRegistryHeroSlides = Boolean(Array.isArray(registry?.heroSlides) || typeof registry?.heroSlidesManaged === 'boolean');
+    if (hasRegistrySiteImages || hasRegistryHeroSlides) {
       baseConfig = {
         ...baseConfig,
         images: {
           ...baseConfig.images,
-          ...registry.siteImages
+          ...(registry?.siteImages || {})
         },
         hero: {
           ...baseConfig.hero,
-          ...(registry.siteImages.heroPoster ? { posterImageUrl: registry.siteImages.heroPoster } : {}),
-          ...(registry.siteImages.heroBg ? { bgImageUrl: registry.siteImages.heroBg } : {})
+          ...(Array.isArray(registry?.heroSlides) ? { slides: sanitizeHeroSlides(registry.heroSlides) } : {}),
+          ...(typeof registry?.heroSlidesManaged === 'boolean' ? { slidesManaged: registry.heroSlidesManaged } : {}),
+          ...(registry?.siteImages?.heroPoster ? { posterImageUrl: registry.siteImages.heroPoster } : {}),
+          ...(registry?.siteImages?.heroBg ? { bgImageUrl: registry.siteImages.heroBg } : {})
         }
       };
       if (typeof window !== 'undefined') {
@@ -313,6 +393,7 @@ export const fetchSiteConfigFromSupabase = async (): Promise<FullSiteConfig> => 
 
   // 2. Query site_settings if exists
   try {
+    const supabase = await getSupabaseClient();
     const { data, error } = await supabase
       .from('site_settings')
       .select('config')
@@ -348,6 +429,7 @@ export const saveSiteConfig = async (config: FullSiteConfig): Promise<{ success:
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       // 1. Try persisting to site_settings
       const { error: setErr } = await supabase
         .from('site_settings')

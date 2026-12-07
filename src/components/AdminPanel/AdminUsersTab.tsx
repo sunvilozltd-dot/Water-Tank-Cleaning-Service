@@ -37,10 +37,15 @@ export const AdminUsersTab: React.FC = () => {
     setLoading(true);
     setFeedback(null);
     try {
-      const list = await getAdminUsersList();
+      const { users: list, error } = await getAdminUsersList();
       setUsers(list);
-    } catch (err) {
+      if (error) {
+        setFeedback({ type: 'error', message: error });
+      }
+    } catch (err: any) {
       console.error(err);
+      setUsers([]);
+      setFeedback({ type: 'error', message: err?.message || 'Failed to load admin users.' });
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,9 @@
 import React, { createContext, useContext } from 'react';
 
 export interface SsrHomepageSectionComponents {
+  BeforeAfterSection?: React.ComponentType<any>;
+  CleaningProcessSection?: React.ComponentType<any>;
+  WorkVideoSection?: React.ComponentType<any>;
   AboutPreviewSection?: React.ComponentType<any>;
   WhyChooseUsSection?: React.ComponentType<any>;
   AllServicesFaqSection?: React.ComponentType<any>;

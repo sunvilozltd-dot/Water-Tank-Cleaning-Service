@@ -12,155 +12,81 @@ export interface AdminUserRecord {
   updatedAt?: string;
 }
 
-// Primary authorized owner emails that auto-bootstrap to super_admin once authenticated by Supabase
-const PRIMARY_OWNER_EMAILS = [
-  'sunvilozltd@gmail.com',
-  'sunvilozcleancare@gmail.com'
-];
-
 /**
  * Verify whether an authenticated Supabase user has an active admin record
- * and fetch their designated role.
+ * strictly by matching auth user UUID against public.admin_users.
  */
 export async function fetchAdminProfile(
-  userId: string,
-  userEmail?: string
+  userId: string
 ): Promise<{ name: string; email: string; role: string } | null> {
-  if (!isSupabaseConfigured() || (!userId && !userEmail)) {
+  if (!isSupabaseConfigured() || !userId) {
     return null;
-  }
-
-  const normalizedEmail = (userEmail || '').trim().toLowerCase();
-  const isPrimaryOwner = PRIMARY_OWNER_EMAILS.includes(normalizedEmail);
-
-  // 1. Primary Owner Safety:
-  // If the user has authenticated with Supabase Auth using the verified owner email,
-  // guarantee Super Admin privileges immediately and sync to admin_users table in the background.
-  if (isPrimaryOwner) {
-    try {
-      if (userId) {
-        await supabase
-          .from('admin_users')
-          .upsert({
-            id: userId,
-            email: normalizedEmail,
-            role: 'super_admin',
-            name: 'Sunviloz Super Admin',
-            is_active: true,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'email' });
-      }
-    } catch (upsertErr) {
-      console.warn('[AdminUserService] Primary owner upsert notice:', upsertErr);
-    }
-
-    return {
-      name: 'Sunviloz Super Admin',
-      email: normalizedEmail,
-      role: 'super_admin'
-    };
   }
 
   try {
-    let adminRecord: any = null;
+    const { data: adminRecord, error } = await supabase
+      .from('admin_users')
+      .select('id, email, role, name, is_active')
+      .eq('id', userId)
+      .eq('is_active', true)
+      .maybeSingle();
 
-    // 2. Try querying admin_users by UUID first
-    if (userId) {
-      const { data: byId } = await supabase
-        .from('admin_users')
-        .select('id, email, role, name, is_active')
-        .eq('id', userId)
-        .eq('is_active', true)
-        .maybeSingle();
-
-      if (byId) {
-        adminRecord = byId;
-      }
+    if (error || !adminRecord || !adminRecord.is_active) {
+      return null;
     }
 
-    // 3. If not matched by UUID, try querying by email (case-insensitive)
-    if (!adminRecord && normalizedEmail) {
-      const { data: byEmail } = await supabase
-        .from('admin_users')
-        .select('id, email, role, name, is_active')
-        .ilike('email', normalizedEmail)
-        .eq('is_active', true)
-        .maybeSingle();
-
-      if (byEmail) {
-        adminRecord = byEmail;
-        // Sync the auth user UUID if it differed
-        if (userId && byEmail.id !== userId) {
-          try {
-            await supabase
-              .from('admin_users')
-              .update({ id: userId, updated_at: new Date().toISOString() })
-              .eq('email', byEmail.email);
-          } catch {
-            // Ignore background sync error
-          }
-        }
-      }
-    }
-
-    // 4. If found in database, return verified role
-    if (adminRecord && adminRecord.is_active) {
-      return {
-        name: adminRecord.name || normalizedEmail.split('@')[0] || 'Administrator',
-        email: adminRecord.email,
-        role: adminRecord.role || 'admin'
-      };
-    }
-
-    // Not an authorized admin
-    return null;
+    return {
+      name: adminRecord.name || (adminRecord.email ? adminRecord.email.split('@')[0] : 'Administrator'),
+      email: adminRecord.email,
+      role: adminRecord.role || 'admin'
+    };
   } catch (err: any) {
     console.error('[AdminUserService] Unexpected error during role verification:', err);
     return null;
   }
 }
 
+export interface AdminUsersListResult {
+  users: AdminUserRecord[];
+  error?: string;
+}
+
 /**
- * Get all configured admin users (Super Admin only)
+ * Get all configured admin users (Super Admin only).
+ * Returns an empty list with an error message on failure (never fabricates fallback rows).
  */
-export async function getAdminUsersList(): Promise<AdminUserRecord[]> {
+export async function getAdminUsersList(): Promise<AdminUsersListResult> {
   if (!isSupabaseConfigured()) {
-    return [];
+    return { users: [], error: 'Supabase is not configured.' };
   }
 
   try {
     const { data, error } = await supabase
       .from('admin_users')
-      .select('*')
+      .select('id, email, role, name, is_active, created_at, updated_at')
       .order('created_at', { ascending: false });
 
     if (error || !data) {
-      console.warn('[AdminUserService] Failed to list admin users:', error?.message);
-      // Return default owner row if table not populated yet
-      return [
-        {
-          id: 'primary-owner',
-          email: 'sunvilozltd@gmail.com',
-          role: 'super_admin',
-          name: 'Sunviloz Super Admin',
-          isActive: true,
-          createdAt: new Date().toISOString()
-        }
-      ];
+      const msg = error?.message || 'Failed to load admin users list.';
+      console.warn('[AdminUserService] Failed to list admin users:', msg);
+      return { users: [], error: msg };
     }
 
-    return data.map((d: any) => ({
-      id: d.id,
-      email: d.email,
-      role: (d.role as AdminRole) || 'admin',
-      name: d.name || '',
-      isActive: Boolean(d.is_active),
-      createdAt: d.created_at,
-      updatedAt: d.updated_at
-    }));
-  } catch (err) {
+    return {
+      users: data.map((d: any) => ({
+        id: d.id,
+        email: d.email,
+        role: (d.role as AdminRole) || 'admin',
+        name: d.name || '',
+        isActive: Boolean(d.is_active),
+        createdAt: d.created_at,
+        updatedAt: d.updated_at
+      }))
+    };
+  } catch (err: any) {
+    const msg = err?.message || 'Unexpected error while loading admin users.';
     console.error('[AdminUserService] Exception fetching admin users:', err);
-    return [];
+    return { users: [], error: msg };
   }
 }
 

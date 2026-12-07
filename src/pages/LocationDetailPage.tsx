@@ -97,7 +97,7 @@ export const LocationDetailPage: React.FC<LocationDetailPageProps> = ({
         const { data } = await supabase.auth.getSession();
         const sessionUser = data.session?.user;
         if (!sessionUser || !active) return;
-        const profile = await fetchAdminProfile(sessionUser.id, sessionUser.email);
+        const profile = await fetchAdminProfile(sessionUser.id);
         if (active && profile) {
           setIsPreviewAdminVerified(true);
         }

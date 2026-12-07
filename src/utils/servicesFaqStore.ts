@@ -140,7 +140,8 @@ export const INITIAL_SERVICES_FAQS: ServiceFaqItem[] = [
   }
 ];
 
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { isSupabaseConfigured } from './supabaseConfig';
+const getSupabaseClient = async () => (await import('./supabaseClient')).supabase;
 
 const STORAGE_KEY = 'sunviloz_services_faqs_v1';
 const EVENT_NAME = 'sunviloz_services_faq_changed';
@@ -235,6 +236,7 @@ export const fetchServicesFaqsFromSupabase = async (
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       let query = supabase
         .from('services_faqs')
         .select('*')
@@ -271,6 +273,7 @@ export const saveAllServicesFaqs = async (faqs: ServiceFaqItem[]): Promise<boole
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const rows = sorted.map(mapFaqToRow);
       const { error } = await supabase.from('services_faqs').upsert(rows, { onConflict: 'id' });
       if (error) {
@@ -328,6 +331,7 @@ export const deleteServiceFaq = async (id: string): Promise<boolean> => {
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const { error } = await supabase.from('services_faqs').delete().eq('id', id);
       if (error) {
         console.error('Failed to delete service FAQ from Supabase:', error.message);
@@ -379,9 +383,13 @@ export const useServicesFaqs = (options: ServicesFaqFetchOptions = {}) => {
     window.addEventListener(EVENT_NAME, handleUpdate);
 
     let channel: any = null;
-    const realtimeTimer = setTimeout(() => {
-      if (isSupabaseConfigured() && typeof window !== 'undefined') {
+    let supabaseRef: any = null;
+    const realtimeTimer = setTimeout(async () => {
+      if (isSupabaseConfigured() && typeof window !== 'undefined' && active) {
         try {
+          const supabase = await getSupabaseClient();
+          if (!active) return;
+          supabaseRef = supabase;
           channel = supabase
             .channel('realtime:services_faqs')
             .on(
@@ -404,8 +412,8 @@ export const useServicesFaqs = (options: ServicesFaqFetchOptions = {}) => {
       active = false;
       clearTimeout(realtimeTimer);
       window.removeEventListener(EVENT_NAME, handleUpdate);
-      if (channel) {
-        supabase.removeChannel(channel);
+      if (channel && supabaseRef) {
+        supabaseRef.removeChannel(channel);
       }
     };
   }, [includeInactive]);

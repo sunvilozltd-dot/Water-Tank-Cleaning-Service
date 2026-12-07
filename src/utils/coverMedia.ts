@@ -41,18 +41,16 @@ export function sanitizePublishedMediaUrl(raw?: string | null): string {
 }
 
 /**
- * Single authoritative cover media resolver shared across SSR, Admin CMS, and Hero.tsx.
+ * Single authoritative cover media resolver shared across SSR, Admin CMS, and WorkVideoSection.
  *
- * Source-of-truth priority:
- * 1. Authoritative record: public.homepage_sections row id = 'sec-hero' (section_key = 'hero').
- *    Once coverMediaManaged is true (or sec-hero has any published cover media), empty slots stay empty
- *    and are NEVER resurrected from site_settings, image_registry, or localStorage.
- * 2. Transition fallback ONLY: if sec-hero has never been configured with cover media yet,
- *    fall back to legacy site_settings.config.hero (excluding legacy demo video paths).
+ * Source-of-truth:
+ * Exclusively reads `public.homepage_sections` row `id = 'sec-hero'` (`section_key = 'hero'`).
+ * Active fallback reads to legacy `site_settings.config.hero` have been retired; any legacy
+ * cover media should be migrated via `supabase/migrations/20261205_migrate_legacy_hero_cover_media.sql`.
  */
 export function resolvePublishedCoverMedia(
   cmsHeroSection?: Partial<HomepageSection> | null,
-  legacyHeroConfig?: Partial<HeroConfig> | null
+  _legacyHeroConfig?: Partial<HeroConfig> | null
 ): ResolvedCoverMedia {
   const settings = (cmsHeroSection?.settings || {}) as Record<string, any>;
   const content = (cmsHeroSection?.content || {}) as Record<string, any>;
@@ -60,46 +58,22 @@ export function resolvePublishedCoverMedia(
   const explicitlyManaged =
     settings.coverMediaManaged === true || content.coverMediaManaged === true;
 
-  const cmsV1 = sanitizePublishedMediaUrl(cmsHeroSection?.videoUrl ?? settings.video1Url ?? content.video1Url);
-  const cmsV2 = sanitizePublishedMediaUrl(
+  const v1 = sanitizePublishedMediaUrl(cmsHeroSection?.videoUrl ?? settings.video1Url ?? content.video1Url);
+  const v2 = sanitizePublishedMediaUrl(
     cmsHeroSection?.video2Url ??
-    (explicitlyManaged ? settings.video2Url ?? content.video2Url : (settings.video2Url ?? content.video2Url ?? cmsHeroSection?.mobileVideoUrl))
+      (explicitlyManaged
+        ? settings.video2Url ?? content.video2Url
+        : settings.video2Url ?? content.video2Url ?? cmsHeroSection?.mobileVideoUrl)
   );
-  const cmsV3 = sanitizePublishedMediaUrl(cmsHeroSection?.video3Url ?? settings.video3Url ?? content.video3Url);
-  const cmsP1 = sanitizePublishedMediaUrl(cmsHeroSection?.posterImageUrl ?? settings.posterImage1Url ?? content.posterImage1Url);
-  const cmsP2 = sanitizePublishedMediaUrl(cmsHeroSection?.posterImage2Url ?? settings.posterImage2Url ?? content.posterImage2Url);
-  const cmsP3 = sanitizePublishedMediaUrl(cmsHeroSection?.posterImage3Url ?? settings.posterImage3Url ?? content.posterImage3Url);
+  const v3 = sanitizePublishedMediaUrl(cmsHeroSection?.video3Url ?? settings.video3Url ?? content.video3Url);
+  const p1 = sanitizePublishedMediaUrl(cmsHeroSection?.posterImageUrl ?? settings.posterImage1Url ?? content.posterImage1Url);
+  const p2 = sanitizePublishedMediaUrl(cmsHeroSection?.posterImage2Url ?? settings.posterImage2Url ?? content.posterImage2Url);
+  const p3 = sanitizePublishedMediaUrl(cmsHeroSection?.posterImage3Url ?? settings.posterImage3Url ?? content.posterImage3Url);
 
-  const cmsHasAnyMedia = Boolean(cmsV1 || cmsV2 || cmsV3 || cmsP1 || cmsP2 || cmsP3);
-  const useAuthoritativeCms = Boolean(cmsHeroSection && (explicitlyManaged || cmsHasAnyMedia));
-
-  let v1 = '';
-  let v2 = '';
-  let v3 = '';
-  let p1 = '';
-  let p2 = '';
-  let p3 = '';
-
-  if (useAuthoritativeCms) {
-    v1 = cmsV1;
-    v2 = cmsV2;
-    v3 = cmsV3;
-    p1 = cmsP1;
-    p2 = cmsP2;
-    p3 = cmsP3;
-  } else if (legacyHeroConfig) {
-    // Transition read fallback for databases that only stored cover media in site_settings.config.hero
-    v1 = sanitizePublishedMediaUrl(legacyHeroConfig.videoUrl);
-    v2 = sanitizePublishedMediaUrl(legacyHeroConfig.video2Url);
-    v3 = sanitizePublishedMediaUrl(legacyHeroConfig.video3Url);
-    p1 = sanitizePublishedMediaUrl(legacyHeroConfig.posterImageUrl);
-    p2 = sanitizePublishedMediaUrl(legacyHeroConfig.posterImage2Url);
-    p3 = sanitizePublishedMediaUrl(legacyHeroConfig.posterImage3Url);
-  }
-
-  const videoEnabled = useAuthoritativeCms
-    ? cmsHeroSection?.isEnabled !== false && settings.videoEnabled !== false
-    : legacyHeroConfig?.videoEnabled !== false;
+  const cmsHasAnyMedia = Boolean(v1 || v2 || v3 || p1 || p2 || p3);
+  const videoEnabled = Boolean(
+    cmsHeroSection && cmsHeroSection.isEnabled !== false && settings.videoEnabled !== false
+  );
 
   const slots: [PublishedCoverSlot, PublishedCoverSlot, PublishedCoverSlot] = [
     { slot: 1, videoUrl: v1, posterUrl: p1, youtubeId: extractYouTubeId(v1) },
@@ -115,7 +89,7 @@ export function resolvePublishedCoverMedia(
     slots,
     activeSlots,
     videoEnabled,
-    isManagedInHomepageSections: useAuthoritativeCms
+    isManagedInHomepageSections: Boolean(cmsHeroSection && (explicitlyManaged || cmsHasAnyMedia))
   };
 }
 

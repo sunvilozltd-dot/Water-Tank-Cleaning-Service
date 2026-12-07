@@ -283,7 +283,7 @@ function AppContent({ initialPath, ssrComponents }: AppProps) {
     }
     if (currentPath === '/services') {
       const Page = ssrComponents?.ServicesPage || ServicesPage;
-      return <Page onOpenQuoteModal={() => handleOpenQuoteModal()} onNavigate={navigate} />;
+      return <Page onOpenQuoteModal={handleOpenQuoteModal} onNavigate={navigate} />;
     }
     if (currentPath === '/get-quote' || currentPath === '/quote') {
       const Page = ssrComponents?.GetQuotePage || GetQuotePage;

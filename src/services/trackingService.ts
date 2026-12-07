@@ -1,5 +1,6 @@
 import { TrackingSettings, ConsentPreferences, TrackingEventLogItem, StandardTrackParams, TrackEventPlatform } from '../types/tracking';
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
+import { isSupabaseConfigured } from '../utils/supabaseConfig';
+const getSupabaseClient = async () => (await import('../utils/supabaseClient')).supabase;
 
 const TRACKING_SETTINGS_KEY = 'sunviloz_tracking_settings_v3';
 const CONSENT_STORAGE_KEY = 'sunviloz_cookie_consent_v3';
@@ -256,6 +257,7 @@ export async function getTrackingSettings(): Promise<TrackingSettings> {
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const { data, error } = await supabase
         .from('tracking_settings')
         .select('*')
@@ -333,6 +335,7 @@ export async function saveTrackingSettings(settings: TrackingSettings): Promise<
         updated_at: updated.updatedAt
       };
 
+      const supabase = await getSupabaseClient();
       await supabase.from('tracking_settings').upsert(payload, { onConflict: 'id' });
       return true;
     } catch {
@@ -590,6 +593,7 @@ export async function logCtaEvent(
   recentCtaLogMap.set(dedupKey, now);
 
   try {
+    const supabase = await getSupabaseClient();
     await supabase.from('cta_events').insert([
       {
         event_name: eventName,
@@ -625,6 +629,7 @@ export async function fetchCtaEventCounts(): Promise<CtaEventCounts> {
   if (!isSupabaseConfigured()) return empty;
 
   try {
+    const supabase = await getSupabaseClient();
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
     const [callTotalRes, waTotalRes, call30Res, wa30Res] = await Promise.all([
       supabase.from('cta_events').select('id', { count: 'exact', head: true }).eq('event_name', 'click_call'),

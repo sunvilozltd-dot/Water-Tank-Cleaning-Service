@@ -25,6 +25,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({
     };
 
     if (isOpen) {
+      setFormMode('fast');
       document.body.style.overflow = 'hidden';
       window.addEventListener('keydown', handleKeyDown);
     }

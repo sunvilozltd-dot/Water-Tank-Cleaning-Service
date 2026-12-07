@@ -24,9 +24,9 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     '/': {
       title: DEFAULT_HOME_SEO_TITLE,
       description: DEFAULT_HOME_SEO_DESCRIPTION,
-      h1: 'ঢাকায় পানির ট্যাংক পরিষ্কার সার্ভিস',
+      h1: 'পানির ট্যাংক ও পাইপলাইন পরিষ্কারের প্রফেশনাল সার্ভিস',
       summary:
-        'ঢাকা, গাজীপুর, নারায়ণগঞ্জ ও সাভারে ওভারহেড ট্যাংক, রিজার্ভ ট্যাংক ও পানির পাইপলাইন পরিষ্কারের সেবা।',
+        'ঢাকা, গাজীপুর, সাভার ও নারায়ণগঞ্জে ছাদের ট্যাংক, আন্ডারগ্রাউন্ড রিজার্ভ ট্যাংক ও পানির পাইপলাইন পরিষ্কারের পেশাদার সেবা।',
       breadcrumbs: [{ name: 'Home', path: '/' }],
       ogType: 'website',
       priority: 1.0,

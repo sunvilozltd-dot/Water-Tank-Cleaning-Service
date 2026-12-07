@@ -15,7 +15,11 @@ import {
   ArrowRight,
   ArrowLeft,
   Droplets,
-  Home
+  Home,
+  Camera,
+  RotateCcw,
+  Trash2,
+  Loader2
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
@@ -24,6 +28,8 @@ import { useServices } from '../utils/servicesStore';
 import { getServiceBookingForm } from '../data/defaultServiceBookingForms';
 import { isValidBangladeshiPhone, normalizeBangladeshiPhone } from '../utils/validation';
 import { createLead, getLeadDraft, saveLeadDraft, clearLeadDraft, generateIdempotencyKey } from '../services/leadService';
+import { uploadImageToSupabase } from '../services/imageSyncService';
+import { isSupabaseConfigured } from '../utils/supabaseConfig';
 import { buildWhatsAppDirectUrl } from '../utils/whatsapp';
 import { resolveAuthoritativeHotline, resolveAuthoritativeHotlineDisplay } from '../seo/seoResolver';
 import { trackFormStarted, trackFormStepCompleted, trackLeadSaved, trackPhoneClick, trackWhatsAppClick } from '../utils/tracking';
@@ -53,12 +59,83 @@ const POPULAR_AREAS = [
   'অন্যান্য এলাকা'
 ];
 
-const CORE_SERVICE_OPTIONS = [
-  { id: 'overhead', slugMatch: 'overhead', titleBn: 'ছাদের ট্যাংক (Overhead)', titleEn: 'Overhead Water Tank', isTank: true },
-  { id: 'underground', slugMatch: 'underground', titleBn: 'রিজার্ভ ট্যাংক (Underground)', titleEn: 'Underground Reserve Tank', isTank: true },
-  { id: 'both', slugMatch: 'water-tank-cleaning', titleBn: 'উভয় ট্যাংক (ছাদ + রিজার্ভ)', titleEn: 'Both Tanks (Package)', isTank: true },
-  { id: 'pipeline', slugMatch: 'pipeline', titleBn: 'পাইপলাইন পরিষ্কার', titleEn: 'Water Pipeline Cleaning', isTank: false }
+export const CORE_SERVICE_OPTIONS = [
+  {
+    id: 'overhead',
+    slugMatch: 'overhead',
+    titleBn: 'ওভারহেড ট্যাংক পরিষ্কার',
+    titleEn: 'Overhead Tank Cleaning',
+    isTank: true
+  },
+  {
+    id: 'underground',
+    slugMatch: 'underground',
+    titleBn: 'আন্ডারগ্রাউন্ড রিজার্ভ ট্যাংক পরিষ্কার',
+    titleEn: 'Underground Reserve Tank Cleaning',
+    isTank: true
+  },
+  {
+    id: 'both',
+    slugMatch: 'water-tank-cleaning',
+    titleBn: 'ওভারহেড + রিজার্ভ ট্যাংক পরিষ্কার',
+    titleEn: 'Overhead + Reserve Tank Cleaning',
+    isTank: true
+  },
+  {
+    id: 'pipeline',
+    slugMatch: 'pipeline',
+    titleBn: 'পাইপলাইন ক্লিনিং',
+    titleEn: 'Pipeline Cleaning',
+    isTank: false
+  },
+  {
+    id: 'full_package',
+    slugMatch: 'full-package',
+    titleBn: 'ফুল প্যাকেজ',
+    titleEn: 'Full Package (Tanks + Pipeline)',
+    isTank: true
+  }
 ];
+
+export function resolveCoreServiceId(initialService?: string): string {
+  if (!initialService) return 'both';
+  const raw = initialService.trim();
+  const lower = raw.toLowerCase();
+  if (lower.includes('full package') || lower.includes('full_package') || raw.includes('ফুল প্যাকেজ')) {
+    return 'full_package';
+  }
+  if (
+    (raw.includes('ওভারহেড') && raw.includes('রিজার্ভ')) ||
+    raw.includes('উভয়') ||
+    (lower.includes('overhead') && lower.includes('reserve')) ||
+    lower.includes('both')
+  ) {
+    return 'both';
+  }
+  if (
+    lower.includes('underground') ||
+    lower.includes('reserve') ||
+    raw.includes('আন্ডারগ্রাউন্ড') ||
+    raw.includes('রিজার্ভ')
+  ) {
+    return 'underground';
+  }
+  if (lower.includes('pipeline') || lower.includes('pipe') || raw.includes('পাইপলাইন')) {
+    return 'pipeline';
+  }
+  if (
+    lower.includes('overhead') ||
+    lower.includes('rooftop') ||
+    raw.includes('ওভারহেড') ||
+    raw.includes('ছাদের')
+  ) {
+    return 'overhead';
+  }
+  if (lower.includes('water tank')) {
+    return 'both';
+  }
+  return 'both';
+}
 
 const CAPACITY_OPTIONS = [
   { value: "I Don't Know", labelBn: 'জানি না', labelEn: "I Don't Know" },
@@ -82,7 +159,7 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
   // Load existing draft once
   const existingDraft = useMemo(() => getLeadDraft(), []);
 
-  // Build service options combining core services + any extra published Admin services
+  // Build service options combining the 5 core services + any extra published Admin services
   const serviceOptions = useMemo(() => {
     const extraServices = services
       .filter((s) => s.is_active !== false)
@@ -93,7 +170,8 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
           !slugLower.includes('underground') &&
           !slugLower.includes('pipeline') &&
           slugLower !== 'water-tank-cleaning' &&
-          slugLower !== 'both-water-tank-cleaning'
+          slugLower !== 'both-water-tank-cleaning' &&
+          slugLower !== 'full-package'
         );
       })
       .map((s) => ({
@@ -121,30 +199,33 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
 
   const [step, setStep] = useState<1 | 2>(1);
 
-  // Step 1 fields: Mobile Number, Service, Area
+  // Step 1 fields: Service, Service Area, Phone Number
   const [phone, setPhone] = useState<string>(existingDraft?.phone || '');
-  const [selectedService, setSelectedService] = useState<string>(() => {
-    if (initialService) {
-      const lower = initialService.toLowerCase();
-      if (lower.includes('underground') || lower.includes('reserve')) return 'underground';
-      if (lower.includes('overhead') || lower.includes('rooftop')) return 'overhead';
-      if (lower.includes('pipeline') || lower.includes('pipe')) return 'pipeline';
-      if (lower.includes('both') || lower.includes('water tank')) return 'both';
-    }
-    return 'both';
-  });
+  const [selectedService, setSelectedService] = useState<string>(() =>
+    resolveCoreServiceId(initialService)
+  );
   const [area, setArea] = useState<string>(existingDraft?.area || initialArea || POPULAR_AREAS[0]);
   const [customArea, setCustomArea] = useState<string>('');
 
-  // Step 2 fields: Tank Details, Admin-configured Service Questions, Full Address, Name & Notes
+  // Step 2 fields: Tank Capacity (when relevant), Optional Photo, Extra Details (Address, Name, Notes)
   const [tankCapacity, setTankCapacity] = useState<string>("I Don't Know");
-  const [numberOfTanks, setNumberOfTanks] = useState<number>(() => (selectedService === 'both' ? 2 : 1));
+  const [numberOfTanks, setNumberOfTanks] = useState<number>(() =>
+    selectedService === 'both' || selectedService === 'full_package' ? 2 : 1
+  );
   const [name, setName] = useState<string>(existingDraft?.name || '');
   const [fullAddress, setFullAddress] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
 
-  // Sync extra service match if initialService matches a custom Admin service
+  // Optional Photo attachment state (never blocks quote submission)
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string>('');
+  const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState<string>('');
+  const [photoFileName, setPhotoFileName] = useState<string>('');
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState<boolean>(false);
+  const [photoNotice, setPhotoNotice] = useState<string>('');
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  // Keep preselected service synced whenever initialService prop changes
   useEffect(() => {
     if (!initialService) return;
     const lower = initialService.toLowerCase();
@@ -157,12 +238,14 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
     );
     if (matchedExtra) {
       setSelectedService(matchedExtra.id);
+    } else {
+      setSelectedService(resolveCoreServiceId(initialService));
     }
   }, [initialService, serviceOptions]);
 
-  // Keep sensible default tank count when switching between single vs both tanks
+  // Keep sensible default tank count when switching between single vs multi-tank packages
   useEffect(() => {
-    if (selectedService === 'both' && numberOfTanks < 2) {
+    if ((selectedService === 'both' || selectedService === 'full_package') && numberOfTanks < 2) {
       setNumberOfTanks(2);
     } else if ((selectedService === 'overhead' || selectedService === 'underground') && numberOfTanks > 2) {
       setNumberOfTanks(1);
@@ -303,8 +386,71 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoNotice(
+        lang === 'bn' ? 'অনুগ্রহ করে একটি বৈধ ছবি ফাইল বেছে নিন।' : 'Please select a valid image file.'
+      );
+      return;
+    }
+
+    setPhotoNotice('');
+    setPhotoFileName(file.name);
+    const localReader = new FileReader();
+    localReader.onload = (ev) => {
+      if (typeof ev.target?.result === 'string') {
+        setPhotoPreviewUrl(ev.target.result);
+      }
+    };
+    localReader.readAsDataURL(file);
+
+    if (!isSupabaseConfigured()) {
+      setPhotoNotice(
+        lang === 'bn'
+          ? 'ছবিটি সংযুক্ত হয়েছে (চাইলে WhatsApp-এও পাঠাতে পারবেন)।'
+          : 'Photo noted (you can also share it via WhatsApp).'
+      );
+      return;
+    }
+
+    setIsUploadingPhoto(true);
+    try {
+      const res = await uploadImageToSupabase(file, 'general', 'quote_photo', {
+        maxWidth: 1000,
+        maxHeight: 1000,
+        quality: 0.78
+      });
+      if (res.success && res.publicUrl) {
+        setUploadedPhotoUrl(res.publicUrl);
+      } else {
+        setPhotoNotice(
+          lang === 'bn'
+            ? 'ছবি আপলোড করা যায়নি, তবে আপনি ছবি ছাড়াই কোটেশন পাঠাতে পারবেন।'
+            : 'Photo upload failed, but you can still submit your quote request.'
+        );
+      }
+    } catch {
+      setPhotoNotice(
+        lang === 'bn'
+          ? 'ছবি আপলোড করা যায়নি, তবে আপনি ছবি ছাড়াই কোটেশন পাঠাতে পারবেন।'
+          : 'Photo upload failed, but you can still submit your quote request.'
+      );
+    } finally {
+      setIsUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoPreviewUrl('');
+    setUploadedPhotoUrl('');
+    setPhotoFileName('');
+    setPhotoNotice('');
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+
+  const submitQuoteRequest = async () => {
     if (submittingRef.current || isSubmitting) return;
 
     if (step === 1) {
@@ -344,6 +490,13 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
       }
     });
 
+    if (uploadedPhotoUrl) {
+      customSummaryLines.push(`সংযুক্ত ছবি: ${uploadedPhotoUrl}`);
+      customAnswersPayload['সংযুক্ত ছবি'] = uploadedPhotoUrl;
+    } else if (photoFileName) {
+      customSummaryLines.push(`ছবি (ফাইল): ${photoFileName}`);
+    }
+
     const combinedNotes = [
       fullAddress.trim() ? `ঠিকানা: ${fullAddress.trim()}` : '',
       ...customSummaryLines,
@@ -372,9 +525,10 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
                 ? 'Underground Tank'
                 : selectedService === 'pipeline'
                   ? 'Pipeline'
-                  : selectedService === 'both'
+                  : selectedService === 'both' || selectedService === 'full_package'
                     ? 'Both'
                     : 'Not Sure',
+          additionalPipelineCleaning: selectedService === 'full_package',
           tankCapacity: activeServiceOption?.isTank ? tankCapacity : "I Don't Know",
           numberOfTanks: activeServiceOption?.isTank ? numberOfTanks : 1,
           area: finalArea,
@@ -392,8 +546,8 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
       if (!createdLead.isSyncedToCloud) {
         setErrorMessage(
           lang === 'bn'
-            ? 'সার্ভারে রিকোয়েস্ট সংরক্ষণ করা যায়নি। আপনার তথ্য অক্ষুণ্ণ আছে — অনুগ্রহ করে পুনরায় চেষ্টা করুন অথবা সরাসরি WhatsApp বা কল করুন।'
-            : 'Could not save your request to the server. Your entered details are preserved — please retry or use WhatsApp / Call directly.'
+            ? 'সার্ভারে রিকোয়েস্ট সংরক্ষণ করা যায়নি। আপনার দেওয়া সব তথ্য অক্ষুণ্ণ আছে — নিচের “পুনরায় চেষ্টা করুন” বাটনে ক্লিক করুন অথবা সরাসরি WhatsApp / কল করুন।'
+            : 'Could not save your request to the server. Your entered details are preserved — tap Retry below or contact us via WhatsApp / Call.'
         );
         return;
       }
@@ -416,13 +570,18 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
       console.error('Lead submission error:', err);
       setErrorMessage(
         lang === 'bn'
-          ? 'রিকোয়েস্ট পাঠাতে সমস্যা হয়েছে। আপনার দেওয়া তথ্য সংরক্ষিত আছে — আবার চেষ্টা করুন অথবা সরাসরি WhatsApp / কল করুন।'
-          : 'Submission failed. Your entered values are preserved — please try again or contact us on WhatsApp / Call.'
+          ? 'রিকোয়েস্ট পাঠাতে সমস্যা হয়েছে। আপনার দেওয়া সব তথ্য সংরক্ষিত আছে — নিচের “পুনরায় চেষ্টা করুন” বাটনে ক্লিক করুন অথবা সরাসরি WhatsApp / কল করুন।'
+          : 'Submission failed. Your entered values are preserved — tap Retry below or contact us on WhatsApp / Call.'
       );
     } finally {
       setIsSubmitting(false);
       submittingRef.current = false;
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitQuoteRequest();
   };
 
   const hotlineE164 = resolveAuthoritativeHotline(business.phone || headerConfig.phone);
@@ -537,7 +696,7 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
         </span>
       </div>
 
-      {/* Submission Error Alert with Preserved Data + WhatsApp & Call Fallbacks */}
+      {/* Submission Error Alert with Preserved Data + Explicit Retry + WhatsApp & Call Fallbacks */}
       {errorMessage && (
         <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 space-y-3" role="alert">
           <div className="flex items-start gap-2">
@@ -545,6 +704,15 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
             <span className="leading-relaxed font-medium">{errorMessage}</span>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => submitQuoteRequest()}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-60 text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{lang === 'bn' ? 'পুনরায় চেষ্টা করুন' : 'Retry Submission'}</span>
+            </button>
             <a
               href={whatsappDirectUrl}
               target="_blank"
@@ -610,7 +778,7 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
               {lang === 'bn' ? 'কোন সার্ভিসটি প্রয়োজন?' : 'Which service do you need?'} <span className="text-red-500">*</span>
             </label>
             <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-2 gap-2">
-              {serviceOptions.slice(0, 4).map((svc) => {
+              {serviceOptions.slice(0, 5).map((svc, idx) => {
                 const isSelected = selectedService === svc.id;
                 return (
                   <button
@@ -623,6 +791,8 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
                     }}
                     aria-pressed={isSelected}
                     className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-[13px] font-semibold text-left transition-all border flex items-center justify-between gap-2 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0D9488] ${
+                      idx === 4 ? 'xs:col-span-2 sm:col-span-2' : ''
+                    } ${
                       isSelected
                         ? 'bg-[#E8F5F3] border-[#0D9488] text-[#0F766E] shadow-xs font-bold'
                         : 'bg-white border-[#CBD5E1] text-[#172B3A] hover:bg-[#F5FAFC]'
@@ -636,7 +806,7 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
             </div>
 
             {/* Extra Admin-configured services selector if present */}
-            {serviceOptions.length > 4 && (
+            {serviceOptions.length > 5 && (
               <div className="mt-2">
                 <select
                   aria-label={lang === 'bn' ? 'অন্যান্য সার্ভিস নির্বাচন করুন' : 'Or choose another service'}
@@ -653,7 +823,7 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
                   <option value="">
                     {lang === 'bn' ? '— অন্যান্য ক্লিনিং সার্ভিস দেখতে ক্লিক করুন —' : '— Or select another cleaning service —'}
                   </option>
-                  {serviceOptions.slice(4).map((svc) => (
+                  {serviceOptions.slice(5).map((svc) => (
                     <option key={svc.id} value={svc.id}>
                       {lang === 'bn' ? svc.titleBn : svc.titleEn}
                     </option>
@@ -979,6 +1149,73 @@ export const FastMobileQuoteForm: React.FC<FastMobileQuoteFormProps> = ({
                 />
               </div>
             </div>
+          </div>
+
+          {/* Optional Photo Upload (Tank / Pipeline Photo) */}
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#172B3A]">
+              {lang === 'bn' ? 'ট্যাংক বা পাইপলাইনের ছবি (ঐচ্ছিক)' : 'Optional Photo (Tank or Pipeline)'}
+            </label>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handlePhotoSelect}
+              className="hidden"
+            />
+            {photoPreviewUrl ? (
+              <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[#F5FAFC] border border-[#CBD5E1]">
+                <img
+                  src={photoPreviewUrl}
+                  alt={lang === 'bn' ? 'সংযুক্ত ছবির প্রিভিউ' : 'Attached photo preview'}
+                  className="w-14 h-14 rounded-lg object-cover border border-[#E2E8F0] shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[#123047] truncate">{photoFileName}</p>
+                  <p className="text-[11px] text-[#64748B]">
+                    {isUploadingPhoto
+                      ? lang === 'bn'
+                        ? 'ছবি আপলোড হচ্ছে...'
+                        : 'Uploading photo...'
+                      : uploadedPhotoUrl
+                      ? lang === 'bn'
+                        ? 'ছবি সফলভাবে যুক্ত হয়েছে'
+                        : 'Photo attached'
+                      : photoNotice || (lang === 'bn' ? 'ছবি নির্বাচিত হয়েছে' : 'Photo selected')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  disabled={isUploadingPhoto}
+                  className="p-2 rounded-lg text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                  aria-label={lang === 'bn' ? 'ছবি সরান' : 'Remove photo'}
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={isUploadingPhoto}
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F5FAFC] hover:bg-[#E8F5F3] border border-dashed border-[#94A3B8] text-xs font-semibold text-[#123047] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                {isUploadingPhoto ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#0D9488]" aria-hidden="true" />
+                ) : (
+                  <Camera className="w-4 h-4 text-[#0D9488]" aria-hidden="true" />
+                )}
+                <span>
+                  {lang === 'bn'
+                    ? 'ছবি যোগ করুন (সঠিক কোটেশনের জন্য সহায়ক)'
+                    : 'Attach a photo (helpful for accurate quoting)'}
+                </span>
+              </button>
+            )}
+            {photoNotice && !photoPreviewUrl && (
+              <p className="text-[11px] text-[#64748B]">{photoNotice}</p>
+            )}
           </div>
 
           {/* Optional Notes */}

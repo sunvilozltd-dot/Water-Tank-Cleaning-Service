@@ -266,7 +266,7 @@ Review our [Safe Tank Inspection Checklist](/blog/what-happens-if-water-tank-not
 | Approved non-toxic / drinking-tank-compatible sanitization & fresh-water rinse | Certified laboratory water quality testing |
 | Visual handover check before refilling | Replacement of broken lids or concrete covers |
 
-To receive a written pre-work quote tailored to your building, submit your tank details via our [Get Quote](/get-quote) form, message WhatsApp **01609-999612**, or call **09649-112288**.`,
+To receive a written pre-work quote tailored to your building, submit your tank details via our [Get Quote](/get-quote) form or call/WhatsApp **01609-999612**.`,
     contentBn: `**সরাসরি উত্তর:** ঢাকায় পানির ট্যাংক পরিষ্কারের খরচ নির্ধারিত হয় ট্যাংকের ধরন (ওভারহেড PVC, ওভারহেড RCC বা আন্ডারগ্রাউন্ড রিজার্ভার), ধারণক্ষমতা, ট্যাংকের সংখ্যা, ভেতরের ময়লার অবস্থা এবং কাজের প্রবেশপথের ওপর। **তথ্য যাচাইয়ের তারিখ: ২০২৬-১২-০৪।** SUNVILOZ CLEAN CARE বর্তমানে অযাচাইকৃত কোনো ফিক্সড রেট তালিকা প্রকাশ না করে কাজের বিবরণ দেখে শুরুতেই লিখিত/স্পষ্ট কোটেশন নিশ্চিত করে। ম্যানেজমেন্টের অনুমোদিত নির্দিষ্ট স্টার্টিং রেট চালু হলে তা যাচাইকৃতভাবে আমাদের কোটেশন সিস্টেমে যুক্ত করা হবে।
 
 ---
@@ -312,7 +312,7 @@ To receive a written pre-work quote tailored to your building, submit your tank 
 3. আপনার এলাকা (ঢাকা, গাজীপুর, নারায়ণগঞ্জ বা সাভার)।
 4. সম্ভব হলে ট্যাংক বা ম্যানহোলের একটি ছবি।
 
-আপনার ভবনের বিবরণ পাঠিয়ে স্বচ্ছ কোটেশন পেতে আমাদের [কোটেশন ফর্ম পূরণ করুন](/get-quote), হোয়াটসঅ্যাপ করুন **01609-999612** নম্বরে অথবা কল করুন **09649-112288**।`
+আপনার ভবনের বিবরণ পাঠিয়ে স্বচ্ছ কোটেশন পেতে আমাদের [কোটেশন ফর্ম পূরণ করুন](/get-quote), অথবা কল ও হোয়াটসঅ্যাপ করুন **01609-999612** নম্বরে।`
   },
 
   // 4. মাটির নিচের রিজার্ভ ট্যাংক পরিষ্কারের নিরাপদ পরিকল্পনা গাইড
@@ -413,7 +413,7 @@ Explore our [Underground Water Tank Cleaning Service](/services/underground-wate
 * **সঠিক রিন্সিং:** স্যানিটাইজেশনের পর পর্যাপ্ত পরিষ্কার পানি দিয়ে ট্যাংক ভালোভাবে ধুয়ে (rinse) সমস্ত অবশিষ্ট ধোয়া পানি ভ্যাকুয়াম করে ফেলতে হবে।
 * **পানি ব্যবহারের সতর্কতা:** নতুন পানি ভরার পর পানি স্বচ্ছ কি না এবং কোনো রাসায়নিক গন্ধ নেই কি না তা যাচাই করে সাধারণ গৃহস্থালি কাজে ব্যবহার করুন। খাওয়ার পানির নিরাপত্তা নিশ্চিত করতে ফোটানো, উপযুক্ত ফিল্টার অথবা অনুমোদিত ল্যাবে পানি পরীক্ষা করানো জরুরি।
 
-নিরাপদ পরিকল্পনা মেনে আপনার ভবনের রিজার্ভ ট্যাংক পরিষ্কারের শিডিউল নিতে [কোটেশন নিন](/get-quote) অথবা কল করুন **09649-112288**।`
+নিরাপদ পরিকল্পনা মেনে আপনার ভবনের রিজার্ভ ট্যাংক পরিষ্কারের শিডিউল নিতে [কোটেশন নিন](/get-quote) অথবা কল করুন **01609-999612**।`
   },
 
   // 5. ছাদের ওভারহেড পানির ট্যাংক পরিষ্কারের পূর্ণাঙ্গ গাইড
@@ -960,7 +960,7 @@ Check for an active business phone number, clear service-area coverage, and publ
 
 ## পরবর্তী ধাপ
 
-আপনার বাসা বা ভবনের জন্য [ঢাকায় পানির ট্যাংক পরিষ্কার সার্ভিস](/), [পেশাদার ট্যাংক ক্লিনিং পেজ](/services/water-tank-cleaning) অথবা [সার্ভিস এরিয়া](/service-areas) দেখে আজই লিখিত কোটেশনের জন্য [কোটেশন নিন](/get-quote) বা যোগাযোগ করুন **01609-999612** (WhatsApp) এবং **09649-112288** (Hotline)।`
+আপনার বাসা বা ভবনের জন্য [ঢাকায় পানির ট্যাংক পরিষ্কার সার্ভিস](/), [পেশাদার ট্যাংক ক্লিনিং পেজ](/services/water-tank-cleaning) অথবা [সার্ভিস এরিয়া](/service-areas) দেখে আজই লিখিত কোটেশনের জন্য [কোটেশন নিন](/get-quote) বা কল/WhatsApp করুন **01609-999612** নম্বরে।`
   },
 
   // 11. Draft Article: লালচে বা মরিচার মতো পানি

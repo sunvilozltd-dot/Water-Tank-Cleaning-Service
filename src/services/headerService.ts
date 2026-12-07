@@ -1,15 +1,18 @@
 import { HeaderConfig, NavItem } from '../types/header';
-import { supabase, isSupabaseConfigured } from '../utils/supabaseClient';
+import { isSupabaseConfigured } from '../utils/supabaseConfig';
 import { safeGetItem, safeSetItem } from '../utils/safeLocalStorage';
+const getSupabaseClient = async () => (await import('../utils/supabaseClient')).supabase;
 import {
   resolveAuthoritativeHotline,
   resolveAuthoritativeHotlineDisplay
 } from '../seo/seoResolver';
 
+import { SUNVILOZ_BUSINESS_CONFIG } from '../config/businessConfig';
+
 export const HEADER_CHANGE_EVENT = 'sunviloz_header_nav_updated';
 
 // Local storage cache keys for resilient fast initial loading
-const HEADER_CACHE_KEY = 'sunviloz_header_config_cache_v3';
+const HEADER_CACHE_KEY = 'sunviloz_header_config_cache_v4';
 const NAV_CACHE_KEY = 'sunviloz_nav_items_cache_v3';
 
 export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
@@ -27,18 +30,18 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
   brandTaglineEn: 'Professional Water Tank & Pipeline Cleaning Service',
   brandVisible: true,
   brandFontSize: 'base',
-  phone: '+8809649112288',
-  phoneDisplay: '09649-112288',
+  phone: SUNVILOZ_BUSINESS_CONFIG.phone,
+  phoneDisplay: SUNVILOZ_BUSINESS_CONFIG.displayPhone,
   phoneLabelBn: 'কল করুন',
   phoneLabelEn: 'Call Us',
   phoneVisible: true,
-  whatsappNumber: '8801609999612',
+  whatsappNumber: SUNVILOZ_BUSINESS_CONFIG.whatsappNumber,
   whatsappLabelBn: 'WhatsApp',
   whatsappLabelEn: 'WhatsApp',
   whatsappMessage: 'Hello Sunviloz Clean Care, I want to inquire about Water Tank Cleaning service in Dhaka.',
   whatsappVisible: true,
-  ctaTextBn: 'কোটেশন নিন',
-  ctaTextEn: 'Get Free Quote',
+  ctaTextBn: 'ফ্রি কোটেশন নিন',
+  ctaTextEn: 'Get a Free Quote',
   ctaUrl: '/get-quote',
   ctaVisible: true,
   ctaStyle: 'navy',
@@ -185,6 +188,7 @@ export async function getHeaderConfig(): Promise<HeaderConfig> {
   // 2. Query Supabase if configured
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const { data, error } = await supabase
         .from('site_header')
         .select('*')
@@ -297,6 +301,7 @@ export async function saveHeaderConfig(config: HeaderConfig): Promise<boolean> {
         updated_at: updatedConfig.updatedAt
       };
 
+      const supabase = await getSupabaseClient();
       const { error } = await supabase
         .from('site_header')
         .upsert(payload, { onConflict: 'id' });
@@ -331,6 +336,7 @@ export async function getNavItems(): Promise<NavItem[]> {
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const { data, error } = await supabase
         .from('navigation_items')
         .select('*')
@@ -417,6 +423,7 @@ export async function saveNavItem(item: NavItem): Promise<boolean> {
         updated_at: new Date().toISOString()
       };
 
+      const supabase = await getSupabaseClient();
       const { error } = await supabase
         .from('navigation_items')
         .upsert(payload, { onConflict: 'id' });
@@ -447,6 +454,7 @@ export async function deleteNavItem(id: string): Promise<boolean> {
 
   if (isSupabaseConfigured()) {
     try {
+      const supabase = await getSupabaseClient();
       const { error } = await supabase
         .from('navigation_items')
         .delete()
@@ -495,6 +503,7 @@ export async function reorderNavItems(items: NavItem[]): Promise<boolean> {
         updated_at: new Date().toISOString()
       }));
 
+      const supabase = await getSupabaseClient();
       const { error } = await supabase
         .from('navigation_items')
         .upsert(updates, { onConflict: 'id' });
@@ -567,6 +576,7 @@ export async function uploadLogoToStorage(file: File): Promise<{ url: string | n
   }
 
   try {
+    const supabase = await getSupabaseClient();
     const bucket = 'site-assets';
     const ext = file.name.split('.').pop() || 'png';
     const filePath = `logos/brand-logo-${Date.now()}.${ext}`;

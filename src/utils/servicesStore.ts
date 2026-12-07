@@ -6,7 +6,8 @@ import {
   ExtensibleServiceItem 
 } from '../services/serviceRegistry';
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { isSupabaseConfigured } from './supabaseConfig';
+const getSupabaseClient = async () => (await import('./supabaseClient')).supabase;
 import { 
   getStoredImageRegistry, 
   fetchCentralImageRegistry, 
@@ -48,6 +49,15 @@ const sanitizeStoredService = (s: ExtensibleServiceItem): ExtensibleServiceItem 
   const rawOverride = getRegistryImageForService(reg?.serviceImages, { id: s.id, slug: normalizedSlug });
   const overrideImg = rawOverride && !isDemoOrStockUrl(rawOverride) ? rawOverride : undefined;
 
+  if (rawOverride === '') {
+    return {
+      ...s,
+      slug: normalizedSlug,
+      image: '',
+      featured_image: ''
+    };
+  }
+
   if (overrideImg) {
     return {
       ...s,
@@ -80,34 +90,10 @@ const sanitizeStoredService = (s: ExtensibleServiceItem): ExtensibleServiceItem 
     pricingFactorsBn: pickArray(s.pricingFactorsBn, authoritativeFallback?.pricingFactorsBn)
   };
 
-  if (enrichedBase.id === 'srv-overhead-water-tank' || normalizedSlug === 'overhead-tank-cleaning') {
-    const fallback = 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg';
-    return {
-      ...enrichedBase,
-      image: cleanExistingImg || fallback,
-      featured_image: cleanExistingFeatured || cleanExistingImg || fallback
-    };
-  }
-  if (enrichedBase.id === 'srv-underground-water-tank' || normalizedSlug === 'underground-water-tank-cleaning') {
-    const fallback = 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/underground-water-tank-cleaning_1794133736994.png';
-    return {
-      ...enrichedBase,
-      image: cleanExistingImg || fallback,
-      featured_image: cleanExistingFeatured || cleanExistingImg || fallback
-    };
-  }
-  if (enrichedBase.id === 'srv-water-pipeline' || normalizedSlug === 'pipeline-cleaning') {
-    const fallback = 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg';
-    return {
-      ...enrichedBase,
-      image: cleanExistingImg || fallback,
-      featured_image: cleanExistingFeatured || cleanExistingImg || fallback
-    };
-  }
   return {
     ...enrichedBase,
-    image: cleanExistingImg || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-    featured_image: cleanExistingFeatured || cleanExistingImg || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg'
+    image: cleanExistingImg || '',
+    featured_image: cleanExistingFeatured || cleanExistingImg || ''
   };
 };
 
@@ -139,8 +125,8 @@ function mapRowToService(d: any): ExtensibleServiceItem {
     category: d.category || 'General Water Hygiene',
     iconName: d.icon_name || d.icon || 'Droplets',
     icon: d.icon || d.icon_name || 'Droplets',
-    image: d.image || d.featured_image || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-    featured_image: d.featured_image || d.image || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
+    image: d.image || d.featured_image || '',
+    featured_image: d.featured_image || d.image || '',
     is_active: d.is_active !== false,
     display_order: Number(d.display_order ?? 1),
     show_on_homepage: d.show_on_homepage !== false,
@@ -254,6 +240,7 @@ function mapServiceToRow(s: ExtensibleServiceItem, includeExtendedCol = true): a
 }
 
 async function upsertServicesWithFallback(items: ExtensibleServiceItem[]): Promise<{ error: any }> {
+  const supabase = await getSupabaseClient();
   const fullRows = items.map(item => mapServiceToRow(item, true));
   const res = await supabase.from('services').upsert(fullRows, { onConflict: 'id' });
   if (res.error && /extended_content/i.test(res.error.message || '')) {
@@ -326,6 +313,7 @@ export const fetchServicesWithStatus = async (): Promise<ServiceFetchResult> => 
   }
 
   try {
+    const supabase = await getSupabaseClient();
     const { data, error } = await supabase
       .from('services')
       .select('*')
@@ -483,8 +471,8 @@ export const addNewService = async (serviceData: Partial<ExtensibleServiceItem>)
     category: serviceData.category || 'General Water Hygiene',
     iconName: serviceData.iconName || serviceData.icon || 'Droplets',
     icon: serviceData.icon || serviceData.iconName || 'Droplets',
-    image: serviceData.image || serviceData.featured_image || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
-    featured_image: serviceData.featured_image || serviceData.image || 'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/overhead-water-tank-cleaning_1794133666768.jpg',
+    image: serviceData.image || serviceData.featured_image || '',
+    featured_image: serviceData.featured_image || serviceData.image || '',
     is_active: serviceData.is_active !== undefined ? serviceData.is_active : true,
     display_order: serviceData.display_order ?? (maxOrder + 1),
     show_on_homepage: serviceData.show_on_homepage !== undefined ? serviceData.show_on_homepage : true,
@@ -626,6 +614,7 @@ export const deleteService = async (id: string): Promise<boolean> => {
   const targetSlug = matched?.slug || '';
 
   if (isSupabaseConfigured()) {
+    const supabase = await getSupabaseClient();
     const { error } = await supabase.from('services').delete().eq('id', id);
     if (error) {
       console.error('Supabase delete service error:', error.message);
@@ -670,6 +659,7 @@ export const seedDefaultServices = async (): Promise<{ success: boolean; count: 
   if (!isSupabaseConfigured()) {
     return { success: false, count: 0, error: 'Supabase সংযুক্ত নয়।' };
   }
+  const supabase = await getSupabaseClient();
   const rows = INITIAL_SERVICES.map(s => mapServiceToRow(s));
   const { error } = await supabase.from('services').upsert(rows, { onConflict: 'id', ignoreDuplicates: true });
   if (error) return { success: false, count: 0, error: error.message };
@@ -695,7 +685,11 @@ export const useServices = () => {
 
   const loadLatest = async () => {
     const res = await fetchServicesWithStatus();
-    setAllServices(res.services);
+    if (res.fromDatabase || !res.error || res.services.length > 0) {
+      setAllServices(res.services);
+    } else {
+      setAllServices((prev) => (prev.length > 0 ? prev : INITIAL_SERVICES));
+    }
     setFromDatabase(res.fromDatabase);
     setError(res.error || null);
     setLoading(false);
@@ -715,9 +709,14 @@ export const useServices = () => {
     window.addEventListener(CENTRAL_IMAGES_EVENT, handleUpdate);
 
     let channel: any = null;
-    const realtimeTimer = setTimeout(() => {
-      if (isSupabaseConfigured() && typeof window !== 'undefined') {
+    let supabaseRef: any = null;
+    let disposed = false;
+    const realtimeTimer = setTimeout(async () => {
+      if (isSupabaseConfigured() && typeof window !== 'undefined' && !disposed) {
         try {
+          const supabase = await getSupabaseClient();
+          if (disposed) return;
+          supabaseRef = supabase;
           channel = supabase
             .channel('realtime:services')
             .on(
@@ -735,11 +734,12 @@ export const useServices = () => {
     }, 2500);
 
     return () => {
+      disposed = true;
       clearTimeout(realtimeTimer);
       window.removeEventListener(EVENT_NAME, handleUpdate);
       window.removeEventListener(CENTRAL_IMAGES_EVENT, handleUpdate);
-      if (channel) {
-        supabase.removeChannel(channel);
+      if (channel && supabaseRef) {
+        supabaseRef.removeChannel(channel);
       }
     };
   }, []);
