@@ -18,6 +18,25 @@ export function isValidUUID(str?: string | null): boolean {
   return Boolean(str && UUID_REGEX.test(str));
 }
 
+function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, ch => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 const PENDING_SYNC_STORAGE_KEY = 'sunviloz_pending_lead_sync_v1';
 
 export function generateOwnershipToken(): string {
@@ -251,36 +270,60 @@ export async function createLead(
 
         // Only fall back to direct insert when the RPC function does not exist yet
         // AND we are not trying to complete an already-saved incomplete lead row.
+        // Do NOT chain .select() here: anon visitors have INSERT-only access on public.leads
+        // and must never require SELECT RLS to submit a quote.
         if (isMissingRpc && !(existingLeadId && isValidUUID(existingLeadId))) {
-          const { data: insertData, error: insertError } = await supabase
-            .from('leads')
-            .insert([{
-              customer_name: cleanName,
-              phone: cleanPhone,
-              whatsapp: cleanWhatsapp,
-              email: data.email ? sanitizeInputString(data.email, 100) : null,
-              area: cleanArea || 'Dhaka',
-              address: address || null,
-              service_type: data.serviceType || 'Water Tank Cleaning',
-              tank_type: data.tankType || null,
-              tank_capacity: data.tankCapacity || null,
-              number_of_tanks: effectiveNumberOfTanks,
-              building_type: data.buildingType ? sanitizeInputString(data.buildingType, 80) : null,
-              tank_location: data.tankLocation ? sanitizeInputString(data.tankLocation, 120) : null,
-              estimated_price: numericEstimate,
-              idempotency_key: effectiveIdempotencyKey,
-              message: consolidatedMessage || null,
-              source: (data as any).source || source,
-              status: 'New',
-              lead_status: 'New'
-            }])
-            .select('id, lead_number')
-            .single();
+          const clientLeadUuid = generateUuidV4();
+          const baseInsertRow = {
+            id: clientLeadUuid,
+            lead_number: leadNumber,
+            customer_name: cleanName,
+            phone: cleanPhone,
+            whatsapp: cleanWhatsapp,
+            email: data.email ? sanitizeInputString(data.email, 100) : null,
+            area: cleanArea || 'Dhaka',
+            address: address || null,
+            service_type: data.serviceType || 'Water Tank Cleaning',
+            tank_type: data.tankType || null,
+            tank_capacity: data.tankCapacity || null,
+            number_of_tanks: effectiveNumberOfTanks,
+            building_type: data.buildingType ? sanitizeInputString(data.buildingType, 80) : null,
+            estimated_price: numericEstimate,
+            message: consolidatedMessage || null,
+            source: (data as any).source || source,
+            status: 'New',
+            lead_status: 'New'
+          };
+          const extendedInsertRow = {
+            ...baseInsertRow,
+            tank_location: data.tankLocation ? sanitizeInputString(data.tankLocation, 120) : null,
+            idempotency_key: effectiveIdempotencyKey
+          };
 
-          if (!insertError && insertData) {
-            leadId = insertData.id;
-            leadNumber = insertData.lead_number || leadNumber;
+          let { error: insertError } = await supabase
+            .from('leads')
+            .insert([extendedInsertRow]);
+
+          if (insertError) {
+            const insCode = (insertError as any)?.code || '';
+            const insMsg = (insertError as any)?.message || '';
+            const isMissingCol =
+              insCode === 'PGRST204' ||
+              insCode === '42703' ||
+              /column|schema cache/i.test(insMsg);
+            if (isMissingCol) {
+              const retryRes = await supabase
+                .from('leads')
+                .insert([baseInsertRow]);
+              insertError = retryRes.error;
+            }
+          }
+
+          if (!insertError) {
+            leadId = clientLeadUuid;
             isSynced = true;
+          } else {
+            console.warn('[LeadService] Direct lead insert fallback failed:', insertError.message || insertError);
           }
         } else if (rpcError) {
           console.warn('[LeadService] complete_customer_lead RPC failed:', rpcErrMsg || rpcError);
