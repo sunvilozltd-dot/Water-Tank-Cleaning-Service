@@ -9,7 +9,8 @@ import {
   Image as ImageIcon, 
   Link2, 
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 import { CURATED_WATER_TANK_IMAGES } from '../ChangeServiceImageModal';
 import { compressImageFile } from '../../utils/imageCompressor';
@@ -17,7 +18,7 @@ import { compressImageFile } from '../../utils/imageCompressor';
 interface ServiceModalProps {
   service: ServiceItem | null;
   onClose: () => void;
-  onSave: (service: ServiceItem) => void;
+  onSave: (service: ServiceItem) => Promise<{ success: boolean; error?: string } | void> | void;
 }
 
 export const ServiceModal: React.FC<ServiceModalProps> = ({ service, onClose, onSave }) => {
@@ -52,6 +53,8 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({ service, onClose, on
   const [featureInput, setFeatureInput] = useState('');
   const [urlInput, setUrlInput] = useState(formData.image || '');
   const [uploadLoading, setUploadLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const addFeature = () => {
     if (!featureInput.trim()) return;
@@ -74,7 +77,7 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({ service, onClose, on
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      alert('Please upload an image file (JPG, PNG, WebP).');
+      setSaveError('অনুগ্রহ করে একটি সঠিক ছবি ফাইল আপলোড করুন (JPG, PNG, WebP)।');
       return;
     }
 
@@ -106,6 +109,25 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({ service, onClose, on
     setFormData(prev => ({ ...prev, image: urlInput.trim() }));
   };
 
+  const handleSaveSubmit = async () => {
+    setSaveError(null);
+    if (!formData.title.trim() && !formData.titleBn.trim()) {
+      setSaveError('অনুগ্রহ করে সার্ভিসের নাম (English বা বাংলা) লিখুন।');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await onSave(formData);
+      if (res && res.success === false) {
+        setSaveError(res.error || 'সার্ভিস ডাটাবেজে সংরক্ষণ করা যায়নি। আপনার পরিবর্তনগুলো ফর্মে রাখা হয়েছে।');
+      }
+    } catch (err: any) {
+      setSaveError(err?.message || 'সার্ভিস সংরক্ষণ করতে ত্রুটি হয়েছে।');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl p-6 space-y-4">
@@ -113,10 +135,17 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({ service, onClose, on
           <h3 className="text-base font-bold text-white">
             {service ? 'Edit Service' : 'Add New Service'}
           </h3>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-white">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-white cursor-pointer">
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {saveError && (
+          <div role="alert" className="p-3 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <span>{saveError}</span>
+          </div>
+        )}
 
         <div className="space-y-4 text-xs">
           {/* Service Image Section */}
@@ -413,15 +442,22 @@ export const ServiceModal: React.FC<ServiceModalProps> = ({ service, onClose, on
         </div>
 
         <div className="pt-3 border-t border-slate-800 flex justify-end gap-2">
-          <button onClick={onClose} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+            className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs cursor-pointer disabled:opacity-50"
+          >
             Cancel
           </button>
           <button
-            onClick={() => onSave(formData)}
-            className="px-5 py-2 bg-blue-600 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5"
+            type="button"
+            disabled={saving}
+            onClick={handleSaveSubmit}
+            className="px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>Save Service</span>
+            {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            <span>{saving ? 'Saving...' : 'Save Service'}</span>
           </button>
         </div>
       </div>

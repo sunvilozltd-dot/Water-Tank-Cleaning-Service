@@ -8,12 +8,14 @@ interface ServicesSectionProps {
   onOpenQuoteModal?: (serviceName?: string) => void;
   onNavigate?: (path: string) => void;
   headingAs?: 'h1' | 'h2';
+  hideDirectoryLink?: boolean;
 }
 
 export const ServicesSection: React.FC<ServicesSectionProps> = ({
   onOpenQuoteModal = () => {},
   onNavigate,
-  headingAs = 'h2'
+  headingAs = 'h2',
+  hideDirectoryLink = false
 }) => {
   return (
     <div id="services">
@@ -21,6 +23,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
         onOpenQuoteModal={onOpenQuoteModal} 
         onNavigate={onNavigate} 
         headingAs={headingAs}
+        hideDirectoryLink={hideDirectoryLink}
       />
     </div>
   );

@@ -19,8 +19,8 @@ import { ServiceFormBuilderModal } from './ServiceFormBuilderModal';
 
 interface ServicesTabProps {
   services: ServiceItem[];
-  onSaveService: (service: ServiceItem) => void;
-  onDeleteService: (id: string) => void;
+  onSaveService: (service: ServiceItem) => Promise<{ success: boolean; error?: string } | void> | void;
+  onDeleteService: (id: string) => Promise<{ success: boolean; error?: string } | void> | void;
 }
 
 export const ServicesTab: React.FC<ServicesTabProps> = ({
@@ -33,6 +33,8 @@ export const ServicesTab: React.FC<ServicesTabProps> = ({
   const [serviceForImageModal, setServiceForImageModal] = useState<ServiceItem | null>(null);
   const [serviceForFormBuilder, setServiceForFormBuilder] = useState<ServiceItem | null>(null);
   const [serviceToDelete, setServiceToDelete] = useState<ServiceItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const handleEdit = (service: ServiceItem) => {
@@ -216,9 +218,13 @@ export const ServicesTab: React.FC<ServicesTabProps> = ({
         <ServiceModal
           service={selectedService}
           onClose={() => setIsModalOpen(false)}
-          onSave={(updated) => {
-            onSaveService(updated);
+          onSave={async (updated) => {
+            const res = await onSaveService(updated);
+            if (res && res.success === false) {
+              return res;
+            }
             setIsModalOpen(false);
+            return { success: true };
           }}
         />
       )}
@@ -228,9 +234,10 @@ export const ServicesTab: React.FC<ServicesTabProps> = ({
         service={serviceForImageModal}
         isOpen={Boolean(serviceForImageModal)}
         onClose={() => setServiceForImageModal(null)}
-        onImageUpdated={(id, newUrl) => {
+        onImageUpdated={async (_id, newUrl) => {
           if (serviceForImageModal) {
-            onSaveService({ ...serviceForImageModal, image: newUrl });
+            const res = await onSaveService({ ...serviceForImageModal, image: newUrl });
+            if (res && res.success === false) return;
           }
           setServiceForImageModal(null);
         }}
@@ -252,24 +259,43 @@ export const ServicesTab: React.FC<ServicesTabProps> = ({
               </div>
             </div>
 
+            {deleteError && (
+              <div role="alert" className="p-2.5 rounded-lg bg-rose-950/80 border border-rose-700 text-rose-200 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
             <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
               <button
                 type="button"
-                onClick={() => setServiceToDelete(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteError(null);
+                  setServiceToDelete(null);
+                }}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onDeleteService(serviceToDelete.id);
+                disabled={deleting}
+                onClick={async () => {
+                  setDeleting(true);
+                  setDeleteError(null);
+                  const res = await onDeleteService(serviceToDelete.id);
+                  setDeleting(false);
+                  if (res && res.success === false) {
+                    setDeleteError(res.error || 'সার্ভিস মুছে ফেলা যায়নি।');
+                    return;
+                  }
                   setServiceToDelete(null);
                 }}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow transition-colors cursor-pointer"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Yes, Delete</span>
+                <span>{deleting ? 'Deleting...' : 'Yes, Delete'}</span>
               </button>
             </div>
           </div>

@@ -1,5 +1,5 @@
 import { HeaderConfig, NavItem } from '../types/header';
-import { isSupabaseConfigured } from '../utils/supabaseConfig';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../utils/supabaseConfig';
 import { safeGetItem, safeSetItem } from '../utils/safeLocalStorage';
 const getSupabaseClient = async () => (await import('../utils/supabaseClient')).supabase;
 import {
@@ -250,74 +250,80 @@ export async function getHeaderConfig(): Promise<HeaderConfig> {
 }
 
 /**
- * Save Header configuration to Supabase
+ * Save Header configuration to Supabase (persists to DB first; updates local cache only after DB write succeeds)
  */
-export async function saveHeaderConfig(config: HeaderConfig): Promise<boolean> {
+export async function saveHeaderConfigWithStatus(
+  config: HeaderConfig
+): Promise<{ success: boolean; error?: string; config?: HeaderConfig }> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
   const updatedConfig: HeaderConfig = {
     ...config,
     updatedAt: new Date().toISOString()
   };
 
-  // Update local persistent cache immediately
-  safeSetItem(HEADER_CACHE_KEY, JSON.stringify(updatedConfig));
-  notifyHeaderSubscribers();
+  try {
+    const payload = {
+      id: 'primary',
+      logo_url: updatedConfig.logoUrl || null,
+      logo_alt: updatedConfig.logoAlt || 'Sunviloz Clean Care Logo',
+      logo_width: updatedConfig.logoWidth,
+      logo_height: updatedConfig.logoHeight,
+      logo_enabled: updatedConfig.logoEnabled,
+      logo_destination: updatedConfig.logoDestination || '/',
+      logo_position: updatedConfig.logoPosition || 'left',
+      brand_name: updatedConfig.brandName,
+      brand_suffix: updatedConfig.brandSuffix,
+      brand_tagline_bn: updatedConfig.brandTaglineBn,
+      brand_tagline_en: updatedConfig.brandTaglineEn,
+      brand_visible: updatedConfig.brandVisible,
+      brand_font_size: updatedConfig.brandFontSize,
+      phone_number: updatedConfig.phone,
+      phone_label: updatedConfig.phoneDisplay,
+      phone_enabled: updatedConfig.phoneVisible,
+      whatsapp_number: updatedConfig.whatsappNumber,
+      whatsapp_label: updatedConfig.whatsappLabelBn,
+      whatsapp_message: updatedConfig.whatsappMessage,
+      whatsapp_enabled: updatedConfig.whatsappVisible,
+      cta_text: updatedConfig.ctaTextBn,
+      cta_text_en: updatedConfig.ctaTextEn,
+      cta_url: updatedConfig.ctaUrl,
+      cta_enabled: updatedConfig.ctaVisible,
+      cta_style: updatedConfig.ctaStyle,
+      header_height: updatedConfig.headerHeight,
+      is_sticky: updatedConfig.isSticky,
+      show_shadow: updatedConfig.showShadow,
+      header_bg_color: updatedConfig.headerBgColor,
+      menu_text_color: updatedConfig.menuTextColor,
+      menu_active_color: updatedConfig.menuActiveColor,
+      menu_hover_color: updatedConfig.menuHoverColor,
+      updated_at: updatedConfig.updatedAt
+    };
 
-  if (isSupabaseConfigured()) {
-    try {
-      const payload = {
-        id: 'primary',
-        logo_url: updatedConfig.logoUrl || null,
-        logo_alt: updatedConfig.logoAlt || 'Sunviloz Clean Care Logo',
-        logo_width: updatedConfig.logoWidth,
-        logo_height: updatedConfig.logoHeight,
-        logo_enabled: updatedConfig.logoEnabled,
-        logo_destination: updatedConfig.logoDestination || '/',
-        logo_position: updatedConfig.logoPosition || 'left',
-        brand_name: updatedConfig.brandName,
-        brand_suffix: updatedConfig.brandSuffix,
-        brand_tagline_bn: updatedConfig.brandTaglineBn,
-        brand_tagline_en: updatedConfig.brandTaglineEn,
-        brand_visible: updatedConfig.brandVisible,
-        brand_font_size: updatedConfig.brandFontSize,
-        phone_number: updatedConfig.phone,
-        phone_label: updatedConfig.phoneDisplay,
-        phone_enabled: updatedConfig.phoneVisible,
-        whatsapp_number: updatedConfig.whatsappNumber,
-        whatsapp_label: updatedConfig.whatsappLabelBn,
-        whatsapp_message: updatedConfig.whatsappMessage,
-        whatsapp_enabled: updatedConfig.whatsappVisible,
-        cta_text: updatedConfig.ctaTextBn,
-        cta_text_en: updatedConfig.ctaTextEn,
-        cta_url: updatedConfig.ctaUrl,
-        cta_enabled: updatedConfig.ctaVisible,
-        cta_style: updatedConfig.ctaStyle,
-        header_height: updatedConfig.headerHeight,
-        is_sticky: updatedConfig.isSticky,
-        show_shadow: updatedConfig.showShadow,
-        header_bg_color: updatedConfig.headerBgColor,
-        menu_text_color: updatedConfig.menuTextColor,
-        menu_active_color: updatedConfig.menuActiveColor,
-        menu_hover_color: updatedConfig.menuHoverColor,
-        updated_at: updatedConfig.updatedAt
-      };
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase
+      .from('site_header')
+      .upsert(payload, { onConflict: 'id' });
 
-      const supabase = await getSupabaseClient();
-      const { error } = await supabase
-        .from('site_header')
-        .upsert(payload, { onConflict: 'id' });
-
-      if (error) {
-        console.error('Supabase site_header save error:', error);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      console.error('Failed to save header to Supabase:', err);
-      return false;
+    if (error) {
+      console.error('Supabase site_header save error:', error);
+      return { success: false, error: `হেডার সেটিংস সংরক্ষণ করা যায়নি: ${error.message}` };
     }
-  }
 
-  return true;
+    safeSetItem(HEADER_CACHE_KEY, JSON.stringify(updatedConfig));
+    notifyHeaderSubscribers();
+    return { success: true, config: updatedConfig };
+  } catch (err: any) {
+    console.error('Failed to save header to Supabase:', err);
+    return { success: false, error: err?.message || 'হেডার সেটিংস সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+}
+
+export async function saveHeaderConfig(config: HeaderConfig): Promise<boolean> {
+  const res = await saveHeaderConfigWithStatus(config);
+  return res.success;
 }
 
 /**
@@ -395,131 +401,143 @@ export function buildNavTree(items: NavItem[]): NavItem[] {
 }
 
 /**
- * Save single Navigation Item to Supabase
+ * Save single Navigation Item to Supabase (updates cache only after DB write succeeds)
  */
+export async function saveNavItemWithStatus(item: NavItem): Promise<{ success: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
+  try {
+    const payload = {
+      id: item.id,
+      label: item.label,
+      label_bn: item.labelBn,
+      label_en: item.labelEn || item.label,
+      url: item.url,
+      icon: item.icon || null,
+      open_new_tab: Boolean(item.openNewTab),
+      is_visible: Boolean(item.isVisible),
+      sort_order: item.sortOrder,
+      parent_id: item.parentId || null,
+      updated_at: new Date().toISOString()
+    };
+
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase
+      .from('navigation_items')
+      .upsert(payload, { onConflict: 'id' });
+
+    if (error) {
+      console.error('Supabase nav item save error:', error);
+      return { success: false, error: `মেনু আইটেম সংরক্ষণ করা যায়নি: ${error.message}` };
+    }
+
+    const currentItems = await getNavItems();
+    const exists = currentItems.some(i => i.id === item.id);
+    const updatedList = exists
+      ? currentItems.map(i => (i.id === item.id ? item : i))
+      : [...currentItems, item];
+    safeSetItem(NAV_CACHE_KEY, JSON.stringify(updatedList));
+    notifyHeaderSubscribers();
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to save nav item to Supabase:', err);
+    return { success: false, error: err?.message || 'মেনু আইটেম সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+}
+
 export async function saveNavItem(item: NavItem): Promise<boolean> {
-  const currentItems = await getNavItems();
-  const exists = currentItems.some(i => i.id === item.id);
-  const updatedList = exists
-    ? currentItems.map(i => i.id === item.id ? item : i)
-    : [...currentItems, item];
-
-  safeSetItem(NAV_CACHE_KEY, JSON.stringify(updatedList));
-  notifyHeaderSubscribers();
-
-  if (isSupabaseConfigured()) {
-    try {
-      const payload = {
-        id: item.id,
-        label: item.label,
-        label_bn: item.labelBn,
-        label_en: item.labelEn || item.label,
-        url: item.url,
-        icon: item.icon || null,
-        open_new_tab: Boolean(item.openNewTab),
-        is_visible: Boolean(item.isVisible),
-        sort_order: item.sortOrder,
-        parent_id: item.parentId || null,
-        updated_at: new Date().toISOString()
-      };
-
-      const supabase = await getSupabaseClient();
-      const { error } = await supabase
-        .from('navigation_items')
-        .upsert(payload, { onConflict: 'id' });
-
-      if (error) {
-        console.error('Supabase nav item save error:', error);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      console.error('Failed to save nav item to Supabase:', err);
-      return false;
-    }
-  }
-
-  return true;
+  const res = await saveNavItemWithStatus(item);
+  return res.success;
 }
 
 /**
- * Delete Navigation Item from Supabase
+ * Delete Navigation Item from Supabase (updates cache only after DB delete succeeds)
  */
+export async function deleteNavItemWithStatus(id: string): Promise<{ success: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
+  try {
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase
+      .from('navigation_items')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      console.error('Supabase nav item delete error:', error);
+      return { success: false, error: `মেনু আইটেম মুছে ফেলা যায়নি: ${error.message}` };
+    }
+
+    const currentItems = await getNavItems();
+    const updatedList = currentItems.filter(i => i.id !== id && i.parentId !== id);
+    safeSetItem(NAV_CACHE_KEY, JSON.stringify(updatedList));
+    notifyHeaderSubscribers();
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to delete nav item:', err);
+    return { success: false, error: err?.message || 'মেনু আইটেম মুছে ফেলতে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+}
+
 export async function deleteNavItem(id: string): Promise<boolean> {
-  const currentItems = await getNavItems();
-  const updatedList = currentItems.filter(i => i.id !== id && i.parentId !== id);
-
-  safeSetItem(NAV_CACHE_KEY, JSON.stringify(updatedList));
-  notifyHeaderSubscribers();
-
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await getSupabaseClient();
-      const { error } = await supabase
-        .from('navigation_items')
-        .delete()
-        .eq('id', id);
-
-      if (error) {
-        console.error('Supabase nav item delete error:', error);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      console.error('Failed to delete nav item:', err);
-      return false;
-    }
-  }
-
-  return true;
+  const res = await deleteNavItemWithStatus(id);
+  return res.success;
 }
 
 /**
- * Reorder Navigation Items and save order to Supabase
+ * Reorder Navigation Items and save order to Supabase (updates cache only after DB upsert succeeds)
  */
-export async function reorderNavItems(items: NavItem[]): Promise<boolean> {
-  // Normalize sortOrder (1, 2, 3...)
+export async function reorderNavItemsWithStatus(items: NavItem[]): Promise<{ success: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
   const normalized = items.map((item, idx) => ({
     ...item,
     sortOrder: idx + 1
   }));
 
-  safeSetItem(NAV_CACHE_KEY, JSON.stringify(normalized));
-  notifyHeaderSubscribers();
+  try {
+    const updates = normalized.map(item => ({
+      id: item.id,
+      label: item.label,
+      label_bn: item.labelBn,
+      label_en: item.labelEn || item.label,
+      url: item.url,
+      icon: item.icon || null,
+      open_new_tab: Boolean(item.openNewTab),
+      is_visible: Boolean(item.isVisible),
+      sort_order: item.sortOrder,
+      parent_id: item.parentId || null,
+      updated_at: new Date().toISOString()
+    }));
 
-  if (isSupabaseConfigured()) {
-    try {
-      const updates = normalized.map(item => ({
-        id: item.id,
-        label: item.label,
-        label_bn: item.labelBn,
-        label_en: item.labelEn || item.label,
-        url: item.url,
-        icon: item.icon || null,
-        open_new_tab: Boolean(item.openNewTab),
-        is_visible: Boolean(item.isVisible),
-        sort_order: item.sortOrder,
-        parent_id: item.parentId || null,
-        updated_at: new Date().toISOString()
-      }));
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase
+      .from('navigation_items')
+      .upsert(updates, { onConflict: 'id' });
 
-      const supabase = await getSupabaseClient();
-      const { error } = await supabase
-        .from('navigation_items')
-        .upsert(updates, { onConflict: 'id' });
-
-      if (error) {
-        console.error('Supabase reorder nav items error:', error);
-        return false;
-      }
-      return true;
-    } catch (err) {
-      console.error('Failed to reorder nav items in Supabase:', err);
-      return false;
+    if (error) {
+      console.error('Supabase reorder nav items error:', error);
+      return { success: false, error: `মেনু ক্রম সংরক্ষণ করা যায়নি: ${error.message}` };
     }
-  }
 
-  return true;
+    safeSetItem(NAV_CACHE_KEY, JSON.stringify(normalized));
+    notifyHeaderSubscribers();
+    return { success: true };
+  } catch (err: any) {
+    console.error('Failed to reorder nav items in Supabase:', err);
+    return { success: false, error: err?.message || 'মেনু ক্রম সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+}
+
+export async function reorderNavItems(items: NavItem[]): Promise<boolean> {
+  const res = await reorderNavItemsWithStatus(items);
+  return res.success;
 }
 
 /**

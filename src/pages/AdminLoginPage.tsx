@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Shield, Lock, Mail, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { SeoHead } from '../components/SeoHead';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../utils/supabaseConfig';
 
 interface AdminLoginPageProps {
   onLoginSuccess: () => void;
@@ -13,6 +14,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   onNavigateHome
 }) => {
   const { login } = useAdminAuth();
+  const supabaseReady = isSupabaseConfigured();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -57,6 +59,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
           <h1 className="text-2xl font-extrabold text-[#123047] tracking-tight">Sunviloz Admin Portal</h1>
           <p className="text-xs text-[#64748B]">Sign in to manage Homepage CMS, running offers, leads &amp; settings</p>
         </div>
+
+        {!supabaseReady && (
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2.5" role="alert">
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+            <span className="leading-relaxed">{SUPABASE_NOT_CONFIGURED_MESSAGE}</span>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5" role="alert">

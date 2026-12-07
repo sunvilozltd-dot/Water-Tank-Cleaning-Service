@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowRight,
   MessageCircle,
@@ -7,31 +7,16 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useSiteConfig } from '../context/SiteConfigContext';
 import { trackWhatsAppClick, trackEvent } from '../utils/tracking';
-import { isDemoOrStockUrl } from '../services/imageSyncService';
-import { buildWhatsAppDirectUrl } from '../utils/whatsapp';
+import {
+  normalizeAboutOwnerProfile,
+  buildAboutWhatsAppUrl
+} from '../utils/aboutSectionUtils';
 
 interface AboutPreviewSectionProps {
   onLearnMore?: () => void;
   onOpenQuoteModal?: () => void;
   onNavigate?: (path: string) => void;
 }
-
-const cleanUrl = (value?: string | null): string => {
-  if (!value || typeof value !== 'string') return '';
-  const trimmed = value.trim();
-  if (!trimmed || isDemoOrStockUrl(trimmed)) return '';
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
-    return trimmed;
-  }
-  return '';
-};
-
-const cleanText = (value?: string | null): string => {
-  if (!value || typeof value !== 'string') return '';
-  const trimmed = value.trim();
-  if (!trimmed || (trimmed.startsWith('[') && trimmed.endsWith(']'))) return '';
-  return trimmed;
-};
 
 export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
   onNavigate
@@ -41,22 +26,21 @@ export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
 
   const [ownerPhotoFailed, setOwnerPhotoFailed] = useState(false);
 
-  const ownerPhotoUrl = cleanUrl(images?.ownerPhoto || business.owner?.photoUrl);
-  const showOwnerPhoto = Boolean(ownerPhotoUrl && !ownerPhotoFailed);
+  const ownerProfile = normalizeAboutOwnerProfile({ business, images, lang });
+  const {
+    photoUrl: ownerPhotoUrl,
+    name: ownerName,
+    role: ownerRole,
+    promise: ownerPromise,
+    hasCaption: hasOwnerCaption,
+    photoAlt: ownerPhotoAlt
+  } = ownerProfile;
 
-  const ownerName =
-    lang === 'bn'
-      ? cleanText(business.owner?.nameBn) || cleanText(business.owner?.name)
-      : cleanText(business.owner?.name) || cleanText(business.owner?.nameBn);
-  const ownerRole =
-    lang === 'bn'
-      ? cleanText(business.owner?.roleBn)
-      : cleanText(business.owner?.roleEn);
-  const ownerPromise =
-    lang === 'bn'
-      ? cleanText(business.owner?.promiseBn)
-      : cleanText(business.owner?.promiseEn);
-  const hasOwnerCaption = Boolean(ownerName || ownerRole || ownerPromise);
+  useEffect(() => {
+    setOwnerPhotoFailed(false);
+  }, [ownerPhotoUrl]);
+
+  const showOwnerPhoto = Boolean(ownerPhotoUrl && !ownerPhotoFailed);
 
   const handleGoServices = () => {
     trackEvent('about_cta_services_click', { source: 'about_section' });
@@ -69,11 +53,7 @@ export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
     }
   };
 
-  const waMessage =
-    lang === 'bn'
-      ? 'আসসালামু আলাইকুম। আমি SUNVILOZ Clean & Care-এর সেবা সম্পর্কে বিস্তারিত জানতে ও পরামর্শ পেতে চাই।'
-      : 'Hello Sunviloz Clean Care, I would like to learn more about your tank cleaning services.';
-  const whatsappUrl = buildWhatsAppDirectUrl(business.whatsappNumber, waMessage);
+  const whatsappUrl = buildAboutWhatsAppUrl(business?.whatsappNumber, lang);
 
   return (
     <section
@@ -195,15 +175,7 @@ export const AboutPreviewSection: React.FC<AboutPreviewSectionProps> = ({
                 <div className="w-full aspect-[4/3] rounded-xl overflow-hidden border border-[#E2E8F0] bg-[#F5FAFC]">
                   <img
                     src={ownerPhotoUrl}
-                    alt={
-                      ownerName
-                        ? lang === 'bn'
-                          ? `${ownerName} — সানভিলোজ ক্লিন কেয়ার`
-                          : `${ownerName} — Sunviloz Clean Care`
-                        : lang === 'bn'
-                          ? 'সানভিলোজ ক্লিন কেয়ার টিম ছবি'
-                          : 'Sunviloz Clean Care founder or team photo'
-                    }
+                    alt={ownerPhotoAlt}
                     width={600}
                     height={450}
                     loading="lazy"

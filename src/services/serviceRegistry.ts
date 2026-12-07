@@ -65,8 +65,8 @@ export const AUTHORITATIVE_SERVICES: ExtensibleServiceItem[] = [
     popular: true,
     seo_title: 'Overhead Water Tank Cleaning Service in Dhaka | SUNVILOZ CLEAN CARE',
     metaTitle: 'Overhead Water Tank Cleaning Service in Dhaka | SUNVILOZ CLEAN CARE',
-    meta_description: 'Professional overhead water tank cleaning service for plastic, steel, and concrete tanks in Dhaka. High pressure rotary jet wash and food-grade sanitization.',
-    metaDesc: 'Professional overhead water tank cleaning service for plastic, steel, and concrete tanks in Dhaka. High pressure rotary jet wash and food-grade sanitization.',
+    meta_description: 'Rooftop PVC, steel & concrete overhead water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Algae removal & food-grade wash. Call 01609-999612.',
+    metaDesc: 'Rooftop PVC, steel & concrete overhead water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Algae removal & food-grade wash. Call 01609-999612.',
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: new Date().toISOString(),
     formConfig: {
@@ -229,8 +229,8 @@ export const AUTHORITATIVE_SERVICES: ExtensibleServiceItem[] = [
     popular: true,
     seo_title: 'Underground Water Reserve Tank Cleaning Service Dhaka | Sunviloz Clean Care',
     metaTitle: 'Underground Water Reserve Tank Cleaning Service Dhaka | Sunviloz Clean Care',
-    meta_description: 'Specialized subterranean concrete, plastic and steel water reserve tank cleaning in Dhaka. Heavy mud suction, confined space safety, and non-toxic disinfection.',
-    metaDesc: 'Specialized subterranean concrete, plastic and steel water reserve tank cleaning in Dhaka. Heavy mud suction, confined space safety, and non-toxic disinfection.',
+    meta_description: 'Deep underground & reserve water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Heavy mud pumping, jet wash & sanitizing. Call 01609-999612.',
+    metaDesc: 'Deep underground & reserve water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Heavy mud pumping, jet wash & sanitizing. Call 01609-999612.',
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: new Date().toISOString(),
     formConfig: {
@@ -389,8 +389,8 @@ export const AUTHORITATIVE_SERVICES: ExtensibleServiceItem[] = [
     popular: true,
     seo_title: 'Water Pipeline Cleaning Service in Dhaka | SUNVILOZ CLEAN CARE',
     metaTitle: 'Water Pipeline Cleaning Service in Dhaka | SUNVILOZ CLEAN CARE',
-    meta_description: 'Non-invasive water pipeline cleaning and descaling in Dhaka. Removes rust and iron deposits without breaking walls or damaging tiles.',
-    metaDesc: 'Non-invasive water pipeline cleaning and descaling in Dhaka. Removes rust and iron deposits without breaking walls or damaging tiles.',
+    meta_description: 'Non-destructive water pipeline cleaning & hydro-pulse flushing in Dhaka without breaking tiles. Clears iron, rust & low pressure. Call 01609-999612.',
+    metaDesc: 'Non-destructive water pipeline cleaning & hydro-pulse flushing in Dhaka without breaking tiles. Clears iron, rust & low pressure. Call 01609-999612.',
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: new Date().toISOString(),
     formConfig: {

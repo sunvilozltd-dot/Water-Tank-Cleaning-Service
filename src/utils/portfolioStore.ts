@@ -3,6 +3,7 @@ import { ProjectItem } from '../types';
 import { PROJECTS_DATA } from '../data/projectsData';
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { SUPABASE_NOT_CONFIGURED_MESSAGE } from './supabaseConfig';
 
 const STORAGE_KEY = 'sunviloz_portfolio_projects_v4';
 const EVENT_NAME = 'sunviloz_portfolio_changed';
@@ -280,7 +281,13 @@ export const saveAllProjects = async (projects: ProjectItem[]): Promise<boolean>
   return true;
 };
 
-export const saveProject = async (project: ProjectItem): Promise<boolean> => {
+export const saveProjectWithResult = async (
+  project: ProjectItem
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
   const normalized: ProjectItem = {
     ...project,
     slug: slugifyCaseStudy(project.slug || project.title, project.id),
@@ -288,11 +295,11 @@ export const saveProject = async (project: ProjectItem): Promise<boolean> => {
     customerConsentGranted: project.customerConsentGranted === true
   };
 
-  if (isSupabaseConfigured()) {
+  try {
     const res = await upsertProjectRow(normalized);
     if (!res.success) {
       console.error('Failed to save case study to Supabase:', res.error);
-      return false;
+      return { success: false, error: `কেস স্টাডি সংরক্ষণ করা যায়নি: ${res.error || 'Database error'}` };
     }
     const freshPublic = await fetchProjectsFromSupabase({ includeDrafts: false });
     if (typeof window !== 'undefined') {
@@ -314,18 +321,15 @@ export const saveProject = async (project: ProjectItem): Promise<boolean> => {
       })
       .catch(() => {});
 
-    return true;
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'কেস স্টাডি সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
   }
+};
 
-  const all = getStoredProjectsSync();
-  const idx = all.findIndex(p => p.id === normalized.id);
-  const next = idx >= 0 ? all.map(p => (p.id === normalized.id ? normalized : p)) : [normalized, ...all];
-  const publicOnly = next.filter(isPublicPublishedCaseStudy);
-  if (typeof window !== 'undefined') {
-    safeSetItem(STORAGE_KEY, JSON.stringify(publicOnly));
-    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: publicOnly }));
-  }
-  return true;
+export const saveProject = async (project: ProjectItem): Promise<boolean> => {
+  const res = await saveProjectWithResult(project);
+  return res.success;
 };
 
 export const addProject = async (projectData: Omit<ProjectItem, 'id'>): Promise<ProjectItem> => {
@@ -348,15 +352,19 @@ export const updateProject = async (id: string, updates: Partial<ProjectItem>): 
   return await saveProject({ ...existing, ...updates, id });
 };
 
-export const deleteProject = async (id: string): Promise<boolean> => {
-  let deletedSlug = '';
-  if (isSupabaseConfigured()) {
+export const deleteProjectWithResult = async (
+  id: string
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+  try {
     const all = await fetchProjectsFromSupabase({ includeDrafts: true });
-    deletedSlug = all.find(p => p.id === id)?.slug || '';
+    const deletedSlug = all.find(p => p.id === id)?.slug || '';
     const { error } = await supabase.from('portfolio_projects').delete().eq('id', id);
     if (error) {
       console.error('Failed to delete case study:', error.message);
-      return false;
+      return { success: false, error: `কেস স্টাডি মুছে ফেলা যায়নি: ${error.message}` };
     }
     const freshPublic = await fetchProjectsFromSupabase({ includeDrafts: false });
     if (typeof window !== 'undefined') {
@@ -377,16 +385,15 @@ export const deleteProject = async (id: string): Promise<boolean> => {
       })
       .catch(() => {});
 
-    return true;
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'কেস স্টাডি মুছে ফেলতে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
   }
+};
 
-  const current = getStoredProjectsSync();
-  const filtered = current.filter(p => p.id !== id);
-  if (typeof window !== 'undefined') {
-    safeSetItem(STORAGE_KEY, JSON.stringify(filtered));
-    window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: filtered }));
-  }
-  return true;
+export const deleteProject = async (id: string): Promise<boolean> => {
+  const res = await deleteProjectWithResult(id);
+  return res.success;
 };
 
 export const usePortfolioProjects = (options: { includeDrafts?: boolean } = {}) => {

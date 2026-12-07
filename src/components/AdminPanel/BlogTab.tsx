@@ -5,8 +5,8 @@ import { BlogPostModal } from './BlogPostModal';
 
 interface BlogTabProps {
   posts: BlogPost[];
-  onSavePost: (post: BlogPost) => void;
-  onDeletePost: (id: string) => void;
+  onSavePost: (post: BlogPost) => Promise<{ success: boolean; error?: string } | void> | void;
+  onDeletePost: (id: string) => Promise<{ success: boolean; error?: string } | void> | void;
   onSeedDefaults?: () => Promise<void>;
 }
 
@@ -19,12 +19,20 @@ export const BlogTab: React.FC<BlogTabProps> = ({
   const [selectedPost, setSelectedPost] = useState<BlogPost | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [postToDelete, setPostToDelete] = useState<BlogPost | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const confirmDelete = () => {
-    if (postToDelete) {
-      onDeletePost(postToDelete.id);
-      setPostToDelete(null);
+  const confirmDelete = async () => {
+    if (!postToDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const res = await onDeletePost(postToDelete.id);
+    setDeleting(false);
+    if (res && res.success === false) {
+      setDeleteError(res.error || 'আর্টিকেল মুছে ফেলা যায়নি।');
+      return;
     }
+    setPostToDelete(null);
   };
 
   return (
@@ -157,21 +165,32 @@ export const BlogTab: React.FC<BlogTabProps> = ({
               </div>
             </div>
 
+            {deleteError && (
+              <div role="alert" className="p-2.5 rounded-lg bg-rose-950/80 border border-rose-700 text-rose-200 text-xs">
+                {deleteError}
+              </div>
+            )}
+
             <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
               <button
                 type="button"
-                onClick={() => setPostToDelete(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteError(null);
+                  setPostToDelete(null);
+                }}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={deleting}
                 onClick={confirmDelete}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow transition-colors cursor-pointer"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Yes, Delete Article</span>
+                <span>{deleting ? 'Deleting...' : 'Yes, Delete Article'}</span>
               </button>
             </div>
           </div>
@@ -183,9 +202,13 @@ export const BlogTab: React.FC<BlogTabProps> = ({
           post={selectedPost}
           allPosts={posts}
           onClose={() => setIsModalOpen(false)}
-          onSave={(saved) => {
-            onSavePost(saved);
+          onSave={async (saved) => {
+            const res = await onSavePost(saved);
+            if (res && res.success === false) {
+              return res;
+            }
             setIsModalOpen(false);
+            return { success: true };
           }}
         />
       )}

@@ -3,6 +3,7 @@ import { BlogPost } from '../types/blog';
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
 import { WATER_TANK_ARTICLES } from '../data/waterTankArticles';
 import { supabase, isSupabaseConfigured } from './supabaseClient';
+import { SUPABASE_NOT_CONFIGURED_MESSAGE } from './supabaseConfig';
 
 const BLOG_STORAGE_KEY = 'sunviloz_water_tank_articles_v2';
 const BLOG_CHANGED_EVENT = 'sunviloz_blog_changed';
@@ -457,19 +458,36 @@ export const useBlogPosts = () => {
 
 export const getBlogPosts = getStoredBlogPosts;
 
-export const saveBlogPost = async (post: BlogPost): Promise<boolean> => {
-  if (isSupabaseConfigured()) {
-    const { data: existing } = await supabase.from('blog_posts').select('id').eq('id', post.id).maybeSingle();
+export const saveBlogPostWithResult = async (
+  post: BlogPost
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
+  try {
+    const { data: existing, error: lookupError } = await supabase
+      .from('blog_posts')
+      .select('id')
+      .eq('id', post.id)
+      .maybeSingle();
+
+    if (lookupError) {
+      return { success: false, error: `আর্টিকেল যাচাই করা যায়নি: ${lookupError.message}` };
+    }
+
     if (existing) {
       const updated = await updateBlogPost(post.id, post);
-      return Boolean(updated);
+      return updated ? { success: true } : { success: false, error: 'আর্টিকেল আপডেট সংরক্ষণ করা যায়নি।' };
     }
+
     const row = mapBlogPostToRow(post);
     const { error } = await supabase.from('blog_posts').upsert([row], { onConflict: 'id' });
     if (error) {
       console.error('Failed to save blog post:', error.message);
-      return false;
+      return { success: false, error: `আর্টিকেল সংরক্ষণ করা যায়নি: ${error.message}` };
     }
+
     await fetchBlogPostsWithStatus({ includeUnpublished: false });
     import('../services/indexnowService')
       .then(async ({ invalidateServerSeoCache, enqueueIndexNowUrls }) => {
@@ -484,13 +502,27 @@ export const saveBlogPost = async (post: BlogPost): Promise<boolean> => {
         }
       })
       .catch(() => {});
-    return true;
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'আর্টিকেল সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
   }
+};
 
-  const all = getStoredBlogPosts();
-  const index = all.findIndex(p => p.id === post.id);
-  if (index >= 0) {
-    return Boolean(await updateBlogPost(post.id, post));
+export const deleteBlogPostWithResult = async (
+  id: string
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
   }
-  return Boolean(await addBlogPost(post));
+  try {
+    const ok = await deleteBlogPost(id);
+    return ok ? { success: true } : { success: false, error: 'আর্টিকেল মুছে ফেলা যায়নি।' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'আর্টিকেল মুছে ফেলতে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+};
+
+export const saveBlogPost = async (post: BlogPost): Promise<boolean> => {
+  const res = await saveBlogPostWithResult(post);
+  return res.success;
 };

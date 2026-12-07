@@ -41,6 +41,7 @@ import {
 import { PageSeoOverride } from '../../types/siteConfig';
 import { getProductionDomain } from '../../config/siteDomain';
 import { DEFAULT_HOME_SEO_TITLE, DEFAULT_HOME_SEO_DESCRIPTION } from '../../seo/seoResolver';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../../utils/supabaseConfig';
 
 interface SettingsTabProps {
   onGoToHeroVideo?: () => void;
@@ -64,8 +65,9 @@ function extractMetaToken(raw: string): string {
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => {
   const { config, business, hero, images, updateSiteImages } = useSiteConfig();
-  const { headerConfig, saveHeader } = useHeaderNav();
+  const { headerConfig, saveHeader, lastError: headerLastError } = useHeaderNav();
   const activeSiteDomain = getProductionDomain();
+  const supabaseReady = isSupabaseConfigured();
 
   // Contact & Core Business
   const [phone, setPhone] = useState(business.phone);
@@ -120,23 +122,31 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
   const [saved, setSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [technicalLoadError, setTechnicalLoadError] = useState('');
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [logoMessage, setLogoMessage] = useState('');
+  const [logoMessageError, setLogoMessageError] = useState(false);
   const logoFileRef = useRef<HTMLInputElement>(null);
 
   const activeLogo = headerConfig.logoUrl || images?.logo || '';
 
   const loadTechnicalData = async () => {
-    const [logs, outbox, redirs, status] = await Promise.all([
-      fetchIndexNowLogs(20),
-      fetchIndexNowOutbox(20),
-      fetchUrlRedirects(),
-      fetchIndexNowServerStatus()
-    ]);
-    setIndexNowLogs(logs);
-    setIndexNowOutbox(outbox);
-    setRedirects(redirs);
-    setIndexNowServerStatus(status);
+    setTechnicalLoadError('');
+    try {
+      const [logs, outbox, redirs, status] = await Promise.all([
+        fetchIndexNowLogs(20),
+        fetchIndexNowOutbox(20),
+        fetchUrlRedirects(),
+        fetchIndexNowServerStatus()
+      ]);
+      setIndexNowLogs(logs);
+      setIndexNowOutbox(outbox);
+      setRedirects(redirs);
+      setIndexNowServerStatus(status);
+    } catch (err: any) {
+      console.error('[SettingsTab] Failed to load technical SEO data:', err);
+      setTechnicalLoadError(err?.message || 'IndexNow ও রিডাইরেক্ট ডেটা লোড করতে সমস্যা হয়েছে।');
+    }
   };
 
   useEffect(() => {
@@ -290,12 +300,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
+      setLogoMessageError(true);
       setLogoMessage('Please select a PNG, SVG, JPG, or WebP image.');
       return;
     }
 
     setUploadingLogo(true);
     setLogoMessage('');
+    setLogoMessageError(false);
 
     try {
       const uploadRes = await uploadImageToSupabase(file, 'branding', 'logo');
@@ -312,16 +324,27 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
         });
       }
 
-      await saveHeader({ ...headerConfig, logoUrl: targetLogoUrl, logoEnabled: true });
+      const headerOk = await saveHeader({ ...headerConfig, logoUrl: targetLogoUrl, logoEnabled: true });
+      if (!headerOk) {
+        setLogoMessageError(true);
+        setLogoMessage(headerLastError || 'লোগো হেডার কনফিগারেশনে সংরক্ষণ করা যায়নি।');
+        return;
+      }
+      const persistRes = await persistImageChange('siteConfig', 'logo', targetLogoUrl);
+      if (!persistRes.success) {
+        setLogoMessageError(true);
+        setLogoMessage(persistRes.error || 'লোগো ইমেজ রেজিস্ট্রিতে সংরক্ষণ করা যায়নি।');
+        return;
+      }
       updateSiteImages({ logo: targetLogoUrl });
-      await persistImageChange('siteConfig', 'logo', targetLogoUrl);
 
+      setLogoMessageError(false);
       setLogoMessage('Logo uploaded and permanently saved to Supabase!');
       setTimeout(() => setLogoMessage(''), 4000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Logo upload error:', err);
-      setLogoMessage('Failed to upload logo.');
-      setTimeout(() => setLogoMessage(''), 4000);
+      setLogoMessageError(true);
+      setLogoMessage(err?.message || 'Failed to upload logo.');
     } finally {
       setUploadingLogo(false);
       if (logoFileRef.current) logoFileRef.current.value = '';
@@ -329,9 +352,22 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
   };
 
   const handleRemoveLogo = async () => {
-    await saveHeader({ ...headerConfig, logoUrl: '', logoEnabled: true });
+    setLogoMessage('');
+    setLogoMessageError(false);
+    const headerOk = await saveHeader({ ...headerConfig, logoUrl: '', logoEnabled: true });
+    if (!headerOk) {
+      setLogoMessageError(true);
+      setLogoMessage(headerLastError || 'লোগো অপসারণ সংরক্ষণ করা যায়নি।');
+      return;
+    }
+    const persistRes = await persistImageChange('siteConfig', 'logo', '');
+    if (!persistRes.success) {
+      setLogoMessageError(true);
+      setLogoMessage(persistRes.error || 'লোগো অপসারণ সিঙ্ক করা যায়নি।');
+      return;
+    }
     updateSiteImages({ logo: '' });
-    await persistImageChange('siteConfig', 'logo', '');
+    setLogoMessageError(false);
     setLogoMessage('Logo removed. Default droplet icon restored.');
     setTimeout(() => setLogoMessage(''), 4000);
   };
@@ -372,6 +408,29 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
         </div>
       </div>
 
+      {!supabaseReady && (
+        <div role="alert" className="p-3.5 rounded-xl bg-amber-950/70 border border-amber-700/70 text-amber-200 text-xs flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+          <span>{SUPABASE_NOT_CONFIGURED_MESSAGE}</span>
+        </div>
+      )}
+
+      {technicalLoadError && (
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-200 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <span>{technicalLoadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadTechnicalData}
+            className="px-2.5 py-1 rounded bg-rose-900/80 hover:bg-rose-800 text-white font-semibold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Brand Logo Upload Box */}
       <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 shadow-sm">
         <div className="flex items-center justify-between">
@@ -385,7 +444,14 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ onGoToHeroVideo }) => 
             </p>
           </div>
           {logoMessage && (
-            <span className="text-xs font-semibold text-emerald-400 bg-emerald-950/60 px-3 py-1 rounded-lg border border-emerald-800">
+            <span
+              role={logoMessageError ? 'alert' : 'status'}
+              className={`text-xs font-semibold px-3 py-1 rounded-lg border ${
+                logoMessageError
+                  ? 'text-rose-300 bg-rose-950/70 border-rose-800'
+                  : 'text-emerald-400 bg-emerald-950/60 border-emerald-800'
+              }`}
+            >
               {logoMessage}
             </span>
           )}

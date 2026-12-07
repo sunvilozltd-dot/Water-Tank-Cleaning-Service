@@ -34,7 +34,7 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     },
     '/services/water-tank-cleaning': {
       title: 'Water Tank Cleaning Service in Dhaka | Overhead & Underground Tank Wash | SUNVILOZ CLEAN CARE',
-      description: `পানির ট্যাংক পরিষ্কার সার্ভিস ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভারে। ওভারহেড PVC/RCC এবং আন্ডারগ্রাউন্ড রিজার্ভ ট্যাংক মেকানাইজড জেট ওয়াশ ও স্যানিটাইজিং। কল: ${phoneDisplay}।`,
+      description: `Mechanized overhead & underground water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Sludge suction, jet wash & sanitizing. Call ${phoneDisplay}.`,
       h1: 'পানির ট্যাংক পরিষ্কার সার্ভিস (Water Tank Cleaning Service in Dhaka)',
       summary:
         'বাসাবাড়ি, অ্যাপার্টমেন্ট ও বাণিজ্যিক ভবনের ওভারহেড ও আন্ডারগ্রাউন্ড পানির রিজার্ভ ট্যাংকের কাদা, বালু, শ্যাওলা ও জীবাণু মেকানাইজড রোটারি জেট ও ফুড-গ্রেড স্যানিটাইজারের মাধ্যমে পরিষ্কার সেবা।',
@@ -50,7 +50,7 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     },
     '/services/pipeline-cleaning': {
       title: 'Water Pipeline Cleaning Service in Dhaka | পানির পাইপলাইন পরিষ্কার | SUNVILOZ CLEAN CARE',
-      description: `দেয়াল বা টাইলস না ভেঙে পানির পাইপলাইন পরিষ্কার ও হাইড্রো-পালস ফ্লাশিং সার্ভিস ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভারে। আয়রন ও মরিচা দূর করতে কল করুন: ${phoneDisplay}।`,
+      description: `Non-destructive water pipeline cleaning & hydro-pulse flushing in Dhaka without breaking tiles. Clears iron, rust & low pressure. Call ${phoneDisplay}.`,
       h1: 'পানির পাইপলাইন পরিষ্কার ও ফ্লাশিং সার্ভিস (Water Pipeline Cleaning Service in Dhaka)',
       summary:
         'বাড়ির ভেতরের পানির লাইনে জমে থাকা আয়রন, মরিচা ও বায়ো-স্লাজ দেয়াল বা টাইলস না ভেঙে হাইড্রো-পালস প্রেসারাইজড ফ্লাশিংয়ের মাধ্যমে পরিষ্কার।',
@@ -66,7 +66,7 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     },
     '/services/overhead-tank-cleaning': {
       title: 'Overhead Water Tank Cleaning Service in Dhaka | ছাদের পানির ট্যাংক পরিষ্কার | SUNVILOZ CLEAN CARE',
-      description: `ছাদের PVC ও RCC ওভারহেড পানির ট্যাংক পরিষ্কার সার্ভিস ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভারে। শ্যাওলা, বালু ও দুর্গন্ধ দূর করতে WhatsApp বা কল: ${phoneDisplay}।`,
+      description: `Rooftop PVC, steel & concrete overhead water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Algae removal & food-grade wash. Call ${phoneDisplay}.`,
       h1: 'ওভারহেড ও ছাদের পানির ট্যাংক পরিষ্কার সার্ভিস (Overhead Water Tank Cleaning Service)',
       summary:
         'ছাদের পিভিসি ও আরসিসি ট্যাংকের রোদজনিত সবুজ শ্যাওলা, তলদেশের পলি ও দুর্গন্ধ হাই-প্রেসার রোটারি ওয়াটার জেটে পরিষ্কার।',
@@ -82,7 +82,7 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     },
     '/services/underground-water-tank-cleaning': {
       title: 'Underground & Reserve Water Tank Cleaning Service in Dhaka | SUNVILOZ CLEAN CARE',
-      description: `আন্ডারগ্রাউন্ড রিজার্ভ পানির ট্যাংক পরিষ্কার সার্ভিস ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভারে। হেভি স্লাজ পাম্প ও রোটারি জেট ওয়াশ। কল: ${phoneDisplay}।`,
+      description: `Deep underground & reserve water tank cleaning in Dhaka, Gazipur, Savar & Narayanganj. Heavy mud pumping, jet wash & sanitizing. Call ${phoneDisplay}.`,
       h1: 'আন্ডারগ্রাউন্ড ও রিজার্ভ পানির ট্যাংক পরিষ্কার সার্ভিস (Underground & Reserve Tank Cleaning Service)',
       summary:
         'ভূগর্ভস্থ আরসিসি রিজার্ভার ও রিজার্ভ ট্যাংকের তলদেশের ভারী কাদা, পলি ও দুর্গন্ধ ভ্যাকুমিং, রোটারি প্রেশার ওয়াশ ও ফুড-গ্রেড স্যানিটাইজেশন।',
@@ -98,7 +98,7 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     },
     '/services': {
       title: 'Water Tank & Pipeline Cleaning Services | SUNVILOZ CLEAN CARE',
-      description: `ওভারহেড ট্যাংক, আন্ডারগ্রাউন্ড রিজার্ভার ও পানির পাইপলাইন পরিষ্কারের সম্পূর্ণ সার্ভিস তালিকা — ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভার। ${phoneDisplay}।`,
+      description: `Explore overhead tank, underground reservoir, and water pipeline cleaning services in Dhaka, Gazipur, Savar & Narayanganj. Call ${phoneDisplay}.`,
       h1: 'সানভিলোজ ক্লিন কেয়ারের পানির ট্যাংক ও পাইপলাইন পরিষ্কার সেবাসমূহ',
       summary:
         'আবাসিক অ্যাপার্টমেন্ট, বাড়ি, অফিস ও প্রতিষ্ঠানের জন্য নিরাপদ পানির ট্যাংক ও পাইপলাইন রক্ষণাবেক্ষণ ও পরিষ্কার সেবা।',
@@ -112,7 +112,7 @@ export function buildCoreRouteDefaults(phoneDisplay: string = HOTLINE_DISPLAY): 
     },
     '/service-areas': {
       title: 'Service Areas — Dhaka, Narayanganj, Gazipur & Savar | SUNVILOZ CLEAN CARE',
-      description: `ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভারের সকল আবাসিক ও বাণিজ্যিক এলাকায় পানির ট্যাংক ও পাইপলাইন পরিষ্কার সার্ভিস। কল: ${phoneDisplay}।`,
+      description: `Water tank and pipeline cleaning coverage across Dhaka, Gazipur, Savar & Narayanganj. Scheduled mobile teams for homes and apartments. Call ${phoneDisplay}.`,
       h1: 'আমাদের সার্ভিস এরিয়া — ঢাকা, নারায়ণগঞ্জ, গাজীপুর ও সাভার',
       summary:
         'ঢাকা শহরের প্রধান আবাসিক জোন ছাড়াও নারায়ণগঞ্জ, গাজীপুর ও সাভারে আমাদের মোবাইল টিম নির্ধারিত শিডিউলে ওয়াটার ট্যাংক ও পাইপলাইন পরিষ্কার সেবা দিচ্ছে।',
@@ -290,10 +290,19 @@ export function resolveRouteMetadata(params: {
   routeDefault?: Partial<RouteMetadataDefault>;
 }): ResolvedMetadataFields {
   const cleanKey = normalizePathname(params.routeKey);
+  const lowerKey = cleanKey === '/' ? '/' : cleanKey.toLowerCase();
   const isHome = cleanKey === '/';
-  const override: PageSeoOverride | undefined = params.seoConfig?.pageSeoOverrides?.[cleanKey];
+  const overridesMap = params.seoConfig?.pageSeoOverrides;
+  const override: PageSeoOverride | undefined =
+    overridesMap?.[cleanKey] ||
+    overridesMap?.[lowerKey] ||
+    (overridesMap
+      ? Object.entries(overridesMap).find(
+          ([k]) => normalizePathname(k).toLowerCase() === lowerKey
+        )?.[1]
+      : undefined);
   const entity = params.entitySeo;
-  const fallbackDefault = params.routeDefault || buildCoreRouteDefaults()[cleanKey];
+  const fallbackDefault = params.routeDefault || buildCoreRouteDefaults()[lowerKey];
 
   const customHomeTitle = params.seoConfig?.defaultMetaTitle?.trim();
   const customHomeDesc = params.seoConfig?.defaultMetaDescription?.trim();

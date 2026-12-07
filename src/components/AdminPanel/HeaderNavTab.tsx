@@ -3,6 +3,7 @@ import { useHeaderNav } from '../../context/HeaderNavContext';
 import { useSiteConfig } from '../../context/SiteConfigContext';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { uploadImageToSupabase, persistImageChange } from '../../services/imageSyncService';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../../utils/supabaseConfig';
 import { NavItem, HeaderConfig } from '../../types/header';
 import { 
   Compass, 
@@ -37,8 +38,9 @@ import {
 type DestinationType = 'internal' | 'section' | 'external';
 
 export const HeaderNavTab: React.FC = () => {
-  const { headerConfig, navItems, navTree, saveHeader, saveNav, deleteNav, reorderNav, refresh } = useHeaderNav();
+  const { headerConfig, navItems, navTree, loadError, lastError, saveHeader, saveNav, deleteNav, reorderNav, refresh } = useHeaderNav();
   const { updateSiteImages } = useSiteConfig();
+  const supabaseReady = isSupabaseConfigured();
   
   const [items, setItems] = useState<NavItem[]>(navItems);
   const [activeTab, setActiveTab] = useState<'links' | 'settings' | 'preview'>('links');
@@ -66,6 +68,7 @@ export const HeaderNavTab: React.FC = () => {
   // Notification state
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Logo Upload State
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -79,12 +82,13 @@ export const HeaderNavTab: React.FC = () => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setLogoMessage('অনুগ্রহ করে একটি ছবি ফাইল নির্বাচন করুন (PNG, SVG, JPG, WebP)');
+      setActionError('অনুগ্রহ করে একটি ছবি ফাইল নির্বাচন করুন (PNG, SVG, JPG, WebP)');
       return;
     }
 
     setUploadingLogo(true);
     setLogoMessage('');
+    setActionError(null);
 
     try {
       const uploadRes = await uploadImageToSupabase(file, 'branding', 'header_logo');
@@ -102,17 +106,24 @@ export const HeaderNavTab: React.FC = () => {
       }
 
       const updated = { ...configState, logoUrl: targetUrl, logoEnabled: true };
+      const headerOk = await saveHeader(updated);
+      if (!headerOk) {
+        setActionError(lastError || 'হেডার লোগো ডাটাবেজে সংরক্ষণ করা যায়নি।');
+        return;
+      }
+      const persistRes = await persistImageChange('siteConfig', 'logo', targetUrl);
+      if (!persistRes.success) {
+        setActionError(persistRes.error || 'লোগো ইমেজ রেজিস্ট্রি সংরক্ষণ করা যায়নি।');
+        return;
+      }
       setConfigState(updated);
-      await saveHeader(updated);
       updateSiteImages({ logo: targetUrl });
-      await persistImageChange('siteConfig', 'logo', targetUrl);
 
       setLogoMessage('লোগো সফলভাবে Supabase Storage ও Database-এ সেভ হয়েছে!');
       setTimeout(() => setLogoMessage(''), 4000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Logo upload notice:', err);
-      setLogoMessage('লোগো সেভ করতে সমস্যা হয়েছে।');
-      setTimeout(() => setLogoMessage(''), 4000);
+      setActionError(err?.message || 'লোগো সেভ করতে সমস্যা হয়েছে।');
     } finally {
       setUploadingLogo(false);
       if (logoFileRef.current) logoFileRef.current.value = '';
@@ -121,12 +132,22 @@ export const HeaderNavTab: React.FC = () => {
 
   const handleApplyLogoUrl = async () => {
     if (!logoUrlInput.trim()) return;
+    setActionError(null);
+    setLogoMessage('');
     const finalUrl = logoUrlInput.trim();
     const updated = { ...configState, logoUrl: finalUrl, logoEnabled: true };
+    const headerOk = await saveHeader(updated);
+    if (!headerOk) {
+      setActionError(lastError || 'লোগো URL ডাটাবেজে সংরক্ষণ করা যায়নি। আপনার URL ইনপুটে রাখা হয়েছে।');
+      return;
+    }
+    const persistRes = await persistImageChange('siteConfig', 'logo', finalUrl);
+    if (!persistRes.success) {
+      setActionError(persistRes.error || 'লোগো URL ইমেজ রেজিস্ট্রি সংরক্ষণ ব্যর্থ হয়েছে।');
+      return;
+    }
     setConfigState(updated);
-    await saveHeader(updated);
     updateSiteImages({ logo: finalUrl });
-    await persistImageChange('siteConfig', 'logo', finalUrl);
     setShowLogoUrlInput(false);
     setLogoUrlInput('');
     setLogoMessage('লোগো URL সফলভাবে Supabase-এ সেভ হয়েছে!');
@@ -134,11 +155,21 @@ export const HeaderNavTab: React.FC = () => {
   };
 
   const handleRemoveLogo = async () => {
+    setActionError(null);
+    setLogoMessage('');
     const updated = { ...configState, logoUrl: '', logoEnabled: true };
+    const headerOk = await saveHeader(updated);
+    if (!headerOk) {
+      setActionError(lastError || 'লোগো মুছে ফেলা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      return;
+    }
+    const persistRes = await persistImageChange('siteConfig', 'logo', '');
+    if (!persistRes.success) {
+      setActionError(persistRes.error || 'লোগো অপসারণ সিঙ্ক করা যায়নি।');
+      return;
+    }
     setConfigState(updated);
-    await saveHeader(updated);
     updateSiteImages({ logo: '' });
-    await persistImageChange('siteConfig', 'logo', '');
     setLogoMessage('লোগো মুছে ফেলা হয়েছে (ডিফল্ট ওয়াটার ড্রপ আইকন কার্যকর)');
     setTimeout(() => setLogoMessage(''), 4000);
   };
@@ -276,9 +307,17 @@ export const HeaderNavTab: React.FC = () => {
     };
 
     setSaving(true);
-    await saveNav(itemToSave);
-    await refresh();
+    setFormError('');
+    setActionError(null);
+    const ok = await saveNav(itemToSave);
     setSaving(false);
+    if (!ok) {
+      const msg = lastError || 'মেনু আইটেম ডাটাবেজে সংরক্ষণ করা যায়নি। আপনার পরিবর্তনগুলো ফর্মে রাখা হয়েছে।';
+      setFormError(msg);
+      setActionError(msg);
+      return;
+    }
+    await refresh();
     setIsModalOpen(false);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
@@ -286,17 +325,27 @@ export const HeaderNavTab: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     setSaving(true);
-    await deleteNav(id);
-    await refresh();
+    setActionError(null);
+    const ok = await deleteNav(id);
     setSaving(false);
+    if (!ok) {
+      setActionError(lastError || 'মেনু আইটেম মুছে ফেলা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      return;
+    }
+    await refresh();
     setDeletingId(null);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
 
   const toggleVisibility = async (item: NavItem) => {
+    setActionError(null);
     const updated = { ...item, isVisible: !item.isVisible };
-    await saveNav(updated);
+    const ok = await saveNav(updated);
+    if (!ok) {
+      setActionError(lastError || 'মেনু দৃশ্যমানতা পরিবর্তন সংরক্ষণ করা যায়নি।');
+      return;
+    }
     await refresh();
   };
 
@@ -304,20 +353,39 @@ export const HeaderNavTab: React.FC = () => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= items.length) return;
 
+    const previous = [...items];
     const next = [...items];
     const temp = next[index];
     next[index] = next[targetIndex];
     next[targetIndex] = temp;
 
+    setActionError(null);
     setItems(next);
-    await reorderNav(next);
+    const ok = await reorderNav(next);
+    if (!ok) {
+      setItems(previous);
+      setActionError(lastError || 'মেনুর ক্রম পরিবর্তন ডাটাবেজে সংরক্ষণ করা যায়নি।');
+      return;
+    }
     await refresh();
   };
 
   const handleSaveAllAndPublish = async () => {
     setSaving(true);
-    await saveHeader(configState);
-    await reorderNav(items);
+    setActionError(null);
+    setSavedSuccess(false);
+    const headerOk = await saveHeader(configState);
+    if (!headerOk) {
+      setSaving(false);
+      setActionError(lastError || 'হেডার সেটিংস সংরক্ষণ করা যায়নি। আপনার অসংরক্ষিত পরিবর্তনগুলো বজায় আছে।');
+      return;
+    }
+    const navOk = await reorderNav(items);
+    if (!navOk) {
+      setSaving(false);
+      setActionError(lastError || 'নেভিগেশন ক্রম সংরক্ষণ করা যায়নি। আপনার পরিবর্তনগুলো বজায় আছে।');
+      return;
+    }
     await refresh();
     setSaving(false);
     setSavedSuccess(true);
@@ -337,12 +405,23 @@ export const HeaderNavTab: React.FC = () => {
     ];
 
     setSaving(true);
+    setActionError(null);
+    setSavedSuccess(false);
     for (const it of recommended) {
-      await saveNav(it);
+      const ok = await saveNav(it);
+      if (!ok) {
+        setSaving(false);
+        setActionError(lastError || 'প্রস্তাবিত মেনু ডাটাবেজে সংরক্ষণ করা যায়নি।');
+        return;
+      }
     }
-    await reorderNav(recommended);
-    await refresh();
+    const reorderOk = await reorderNav(recommended);
     setSaving(false);
+    if (!reorderOk) {
+      setActionError(lastError || 'প্রস্তাবিত মেনু ক্রম সংরক্ষণ করা যায়নি।');
+      return;
+    }
+    await refresh();
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
   };
@@ -413,6 +492,32 @@ export const HeaderNavTab: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {!supabaseReady && (
+        <div role="alert" className="p-3.5 rounded-xl bg-amber-950/70 border border-amber-700/70 text-amber-200 text-xs flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+          <span>{SUPABASE_NOT_CONFIGURED_MESSAGE}</span>
+        </div>
+      )}
+
+      {(loadError || actionError) && (
+        <div role="alert" className="p-3.5 rounded-xl bg-rose-950/80 border border-rose-700 text-rose-200 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400 mt-0.5" />
+            <span>{actionError || loadError}</span>
+          </div>
+          {actionError && (
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="p-1 text-rose-300 hover:text-white cursor-pointer"
+              aria-label="Dismiss error"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Navigation Sub-Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-800 pb-2">

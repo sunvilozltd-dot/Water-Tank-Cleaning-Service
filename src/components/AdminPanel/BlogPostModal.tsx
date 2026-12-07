@@ -25,7 +25,7 @@ interface BlogPostModalProps {
   post: BlogPost | null;
   allPosts?: BlogPost[];
   onClose: () => void;
-  onSave: (post: BlogPost) => void;
+  onSave: (post: BlogPost) => Promise<{ success: boolean; error?: string } | void> | void;
 }
 
 export const BlogPostModal: React.FC<BlogPostModalProps> = ({ 
@@ -81,6 +81,7 @@ export const BlogPostModal: React.FC<BlogPostModalProps> = ({
   // Upload and UI state
   const [uploadingFeatured, setUploadingFeatured] = useState(false);
   const [uploadingAdditional, setUploadingAdditional] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [replacingImageId, setReplacingImageId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [pendingDeletions, setPendingDeletions] = useState<string[]>([]);
@@ -329,19 +330,37 @@ export const BlogPostModal: React.FC<BlogPostModalProps> = ({
       }
     };
 
-    // Execute safe storage purge for confirmed replaced/deleted media
-    if (pendingDeletions.length > 0) {
-      const referencedUrls = getAllReferencedImageUrls();
-      for (const oldUrl of pendingDeletions) {
-        if (!referencedUrls.includes(oldUrl)) {
-          deleteArticleStorageImage(oldUrl, referencedUrls).catch(e => {
-            console.warn('[BlogPostModal] Non-blocking media purge notice:', e);
-          });
+    setSaving(true);
+    setStatusMessage(null);
+    try {
+      const res = await onSave(payload);
+      if (res && res.success === false) {
+        setStatusMessage({
+          text: res.error || 'আর্টিকেল ডাটাবেজে সংরক্ষণ করা যায়নি। আপনার লেখা ও পরিবর্তনগুলো সংরক্ষিত আছে।',
+          type: 'error'
+        });
+        return;
+      }
+
+      // Execute safe storage purge ONLY after confirmed DB save
+      if (pendingDeletions.length > 0) {
+        const referencedUrls = getAllReferencedImageUrls();
+        for (const oldUrl of pendingDeletions) {
+          if (!referencedUrls.includes(oldUrl)) {
+            deleteArticleStorageImage(oldUrl, referencedUrls).catch(e => {
+              console.warn('[BlogPostModal] Non-blocking media purge notice:', e);
+            });
+          }
         }
       }
+    } catch (err: any) {
+      setStatusMessage({
+        text: err?.message || 'আর্টিকেল সংরক্ষণ করতে ত্রুটি হয়েছে।',
+        type: 'error'
+      });
+    } finally {
+      setSaving(false);
     }
-
-    onSave(payload);
   };
 
   return (
@@ -964,18 +983,20 @@ export const BlogPostModal: React.FC<BlogPostModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               type="button"
+              disabled={saving}
               onClick={onClose}
-              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               বাতিল
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={handleSave}
-              className="px-5 py-2 bg-teal-600 hover:bg-teal-500 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow transition-colors cursor-pointer active:scale-95"
+              className="px-5 py-2 bg-teal-600 hover:bg-teal-500 text-white font-bold rounded-lg text-xs flex items-center gap-1.5 shadow transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>আর্টিকেল ও ছবি সংরক্ষণ করুন</span>
+              {saving ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'আর্টিকেল ও ছবি সংরক্ষণ করুন'}</span>
             </button>
           </div>
         </div>

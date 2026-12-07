@@ -14,10 +14,15 @@ import { escapeAttr, safeJsonForHtmlScript } from './safeSerialize';
 import {
   FOOTER_HOTLINE_DISPLAY,
   FOOTER_HOTLINE_E164,
+  STATIC_REDIRECTS,
+  matchPublicRoutePath,
+  normalizePathname,
   resolveAuthoritativeHotline,
   resolveAuthoritativeHotlineDisplay
 } from './seoResolver';
 import { buildCoreRouteDefaults, resolveRouteMetadata } from './sharedRouteMetadata';
+
+export { normalizePathname, STATIC_REDIRECTS, matchPublicRoutePath };
 
 export interface ResolvedSeoRoute {
   path: string;
@@ -64,25 +69,6 @@ const APPROVED_UNDERGROUND_OG_IMAGE =
 const APPROVED_PIPELINE_OG_IMAGE =
   'https://ldzhzeyeuthdkobzxzlm.supabase.co/storage/v1/object/public/site-media/services/water-pipeline-cleaning_1794133710278.jpg';
 
-const STATIC_REDIRECTS: Record<string, { destination: string; statusCode: 301 | 302 }> = {
-  '/water-tank-cleaning-service': { destination: '/services/water-tank-cleaning', statusCode: 301 },
-  '/pipeline-cleaning-service': { destination: '/services/pipeline-cleaning', statusCode: 301 },
-  '/services/water-pipeline-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
-  '/services/pipe-line-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
-  '/services/underground-tank-cleaning': { destination: '/services/underground-water-tank-cleaning', statusCode: 301 },
-  '/services/overhead-water-tank-cleaning': { destination: '/services/overhead-tank-cleaning', statusCode: 301 },
-  '/services/both-water-tank-cleaning': { destination: '/services/water-tank-cleaning', statusCode: 301 },
-  '/services/both-water-tank-cleaning-with-pipeline': { destination: '/services/water-tank-cleaning', statusCode: 301 },
-  '/services/water-pipeline-cleaning-both-water-tank': { destination: '/services/pipeline-cleaning', statusCode: 301 },
-  '/areas': { destination: '/service-areas', statusCode: 301 },
-  '/projects': { destination: '/portfolio', statusCode: 301 },
-  '/terms-and-conditions': { destination: '/terms', statusCode: 301 },
-  '/pricing': { destination: '/get-quote', statusCode: 301 },
-  '/services-faq': { destination: '/faq', statusCode: 301 },
-  '/quote': { destination: '/get-quote', statusCode: 301 },
-  '/tips': { destination: '/blog', statusCode: 301 }
-};
-
 const CORE_SERVICE_SLUGS = new Set([
   'water-tank-cleaning',
   'pipeline-cleaning',
@@ -91,13 +77,6 @@ const CORE_SERVICE_SLUGS = new Set([
 ]);
 
 const CORE_CITIES = ['Dhaka', 'Narayanganj', 'Gazipur', 'Savar'];
-
-export function normalizePathname(rawPath: string): string {
-  const withoutQuery = (rawPath || '/').split('?')[0].split('#')[0].trim();
-  if (!withoutQuery || withoutQuery === '/') return '/';
-  const clean = `/${withoutQuery.replace(/^\/+|\/+$/g, '')}`;
-  return clean || '/';
-}
 
 function resolveAbsoluteImageUrl(rawUrl: string | undefined, baseUrl: string): string {
   if (!rawUrl || !rawUrl.trim()) return APPROVED_HOME_OG_IMAGE;
@@ -247,8 +226,17 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
     makeCoreRoute('/terms')
   ];
 
+  // Effective services list: live DB/LKG when available, falling back to published authoritative services when unconfigured/unavailable
+  const servicesAvailable = Boolean(dataset.status?.configured && isSliceAvailable(dataset.status, 'services'));
+  const effectiveServices =
+    servicesAvailable && dataset.services.length > 0
+      ? dataset.services
+      : !servicesAvailable || dataset.services.length === 0
+      ? INITIAL_SERVICES
+      : dataset.services;
+
   // Dynamic Active Services added/edited in Admin (excluding inactive or slugs redirected statically)
-  for (const srv of dataset.services) {
+  for (const srv of effectiveServices) {
     if (srv.is_active === false) continue;
     const rawSlug = (srv.slug || '').trim().toLowerCase().replace(/^\/+|\/+$/g, '');
     if (!rawSlug) continue;
@@ -267,8 +255,9 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
           if (srv.metaTitle?.trim()) existing.title = srv.metaTitle.trim();
           if (srv.metaDesc?.trim()) existing.description = srv.metaDesc.trim();
           if (srv.titleBn?.trim()) existing.h1 = srv.titleBn.trim();
-          if ((srv.shortDescBn || srv.shortDesc)?.trim()) {
-            existing.summary = (srv.shortDescBn || srv.shortDesc).trim();
+          const shortDescText = (srv.shortDescBn || srv.shortDesc || '').trim();
+          if (shortDescText) {
+            existing.summary = shortDescText;
           }
           if (srv.image?.trim()) existing.ogImage = srv.image.trim();
           if (Array.isArray(srv.faqs) && srv.faqs.length > 0) {
@@ -277,8 +266,10 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
               answer: f.answerBn || f.answer
             }));
           }
-          if (srv.updatedAt || srv.publishedAt) {
-            existing.lastmod = srv.updatedAt || srv.publishedAt || existing.lastmod;
+          const srvUpdatedAt = ('updatedAt' in srv ? srv.updatedAt : srv.updated_at) || undefined;
+          const srvPublishedAt = ('publishedAt' in srv ? srv.publishedAt : undefined) || undefined;
+          if (srvUpdatedAt || srvPublishedAt) {
+            existing.lastmod = srvUpdatedAt || srvPublishedAt || existing.lastmod;
           }
         }
       }
@@ -315,14 +306,25 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
       serviceType: srv.title,
       ogImage: srv.image,
       ogImageAlt: displayTitle,
-      lastmod: srv.updatedAt || srv.publishedAt || null,
+      lastmod:
+        ('updatedAt' in srv ? srv.updatedAt : srv.updated_at) ||
+        ('publishedAt' in srv ? srv.publishedAt : undefined) ||
+        null,
       priority: 0.85,
       changefreq: 'weekly'
     });
   }
 
   // Dynamic visible & published Zone Area detail pages
-  for (const area of dataset.areas) {
+  // Uses live Supabase/LKG when available & non-empty; falls back to published DEFAULT_ZONE_AREAS
+  // when DB is unconfigured, unavailable without LKG, or empty so /service-areas/dhaka & core area pages never 503.
+  const areasAvailable = Boolean(dataset.status?.configured && isSliceAvailable(dataset.status, 'areas'));
+  const effectiveAreas =
+    areasAvailable && dataset.areas.length > 0
+      ? dataset.areas
+      : DEFAULT_ZONE_AREAS;
+
+  for (const area of effectiveAreas) {
     if (!area.isVisible || area.status !== 'published') continue;
     const content = area.publishedData;
     const baseTitle = content.seoTitle || content.title || `Water Tank Cleaning Service in ${area.areaName}`;
@@ -362,17 +364,24 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
     });
   }
 
-  // Published Blog Articles strictly from Supabase blog_posts (published = true)
-  for (const article of dataset.blogPosts) {
+  // Published Blog Articles: live Supabase/LKG when available; falls back to published INITIAL_BLOG_POSTS when DB is unconfigured/unavailable
+  const blogsAvailable = Boolean(dataset.status?.configured && isSliceAvailable(dataset.status, 'blogPosts'));
+  const effectiveBlogPosts = blogsAvailable
+    ? dataset.blogPosts
+    : INITIAL_BLOG_POSTS.filter(p => p.published !== false);
+
+  for (const article of effectiveBlogPosts) {
     if (article.published === false) continue;
     const displayTitle = article.titleBn || article.title;
     const displayExcerpt = article.excerptBn || article.excerpt || '';
     const displayContent = article.contentBn || article.content || '';
+    const articleMetaTitle = 'metaTitle' in article ? article.metaTitle : undefined;
+    const articleMetaDesc = 'metaDescription' in article ? article.metaDescription : undefined;
     routes.push({
       path: `/blog/${article.slug}`,
-      title: article.metaTitle || article.seo?.metaTitle || `${displayTitle} | SUNVILOZ CLEAN CARE`,
+      title: articleMetaTitle || article.seo?.metaTitle || `${displayTitle} | SUNVILOZ CLEAN CARE`,
       description:
-        article.metaDescription ||
+        articleMetaDesc ||
         article.seo?.metaDescription ||
         displayExcerpt ||
         `${displayTitle} — SUNVILOZ CLEAN CARE.`,
@@ -469,11 +478,18 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
     if (resolved.noIndex) r.noIndex = true;
   }
 
-  // Exclude any route that is redirected statically or via active DB url_redirects,
+  // Exclude any route that is redirected statically or via valid non-looping active DB url_redirects,
   // and deduplicate by normalized pathname so retired/redirected URLs never enter sitemap.xml.
   const activeDbRedirectSources = new Set(
     (dataset.redirects || [])
-      .filter(r => r.isActive && r.fromPath)
+      .filter(r => {
+        if (!r.isActive || !r.fromPath || !r.toPath) return false;
+        const fromClean = normalizePathname(r.fromPath);
+        const toClean = normalizePathname(r.toPath);
+        // Never allow a DB redirect to create a loop with STATIC_REDIRECTS (e.g. /services/pipeline-cleaning -> /services/water-pipeline-cleaning)
+        if (fromClean === toClean || STATIC_REDIRECTS[toClean]) return false;
+        return true;
+      })
       .map(r => normalizePathname(r.fromPath))
   );
   const seenPaths = new Set<string>();
@@ -488,132 +504,119 @@ export function buildAllRoutes(dataset: LiveSeoDataset): ResolvedSeoRoute[] {
 
 /**
  * Resolves an incoming URL path to a redirect, an authoritative 200 route, a true 404,
- * or a temporary 503 when a required database query failed without last-known-good fallback.
+ * or a temporary 503 only when a configured database query failed for an unverified custom detail slug.
  */
 export function resolveRoute(rawPath: string, dataset: LiveSeoDataset): RouteResolutionResult {
-  const cleanPath = normalizePathname(rawPath);
+  const match = matchPublicRoutePath(rawPath);
+  const cleanPath = match.lowerPath;
   const status = dataset.status;
   const stale = new Set(status?.staleSlices || []);
 
-  // 1. Dynamic DB redirects
+  // 1. Dynamic DB redirects (guarded against self-redirects and loops with STATIC_REDIRECTS)
   const dbRedirect = dataset.redirects.find(
-    r => r.isActive && normalizePathname(r.fromPath) === cleanPath
+    r => r.isActive && normalizePathname(r.fromPath).toLowerCase() === cleanPath
   );
-  if (dbRedirect && normalizePathname(dbRedirect.toPath) !== cleanPath) {
+  if (dbRedirect) {
+    const targetClean = normalizePathname(dbRedirect.toPath).toLowerCase();
+    if (targetClean !== cleanPath && !STATIC_REDIRECTS[targetClean]) {
+      return {
+        kind: 'redirect',
+        destination: dbRedirect.toPath,
+        statusCode: dbRedirect.statusCode === 302 ? 302 : 301
+      };
+    }
+  }
+
+  // 2. Canonical static redirects (reuses shared matchPublicRoutePath)
+  if (match.kind === 'static_redirect' && match.redirect) {
     return {
       kind: 'redirect',
-      destination: dbRedirect.toPath,
-      statusCode: dbRedirect.statusCode === 302 ? 302 : 301
+      destination: match.redirect.destination,
+      statusCode: match.redirect.statusCode
     };
   }
 
-  // 2. Canonical static redirects
-  if (STATIC_REDIRECTS[cleanPath]) {
-    return {
-      kind: 'redirect',
-      destination: STATIC_REDIRECTS[cleanPath].destination,
-      statusCode: STATIC_REDIRECTS[cleanPath].statusCode
-    };
-  }
-  if (cleanPath.startsWith('/areas/')) {
-    const slug = cleanPath.replace('/areas/', '').replace(/^water-tank-cleaning-/, '');
-    return { kind: 'redirect', destination: `/service-areas/${slug}`, statusCode: 301 };
-  }
-  if (cleanPath.startsWith('/tips/')) {
-    const slug = cleanPath.replace('/tips/', '');
-    return { kind: 'redirect', destination: `/blog/${slug}`, statusCode: 301 };
-  }
-
-  // 3. Portfolio remains DB-only; public hubs (/, /services, /service-areas, /blog)
-  // always stay available with HTTP 200 using published fallback snapshots during outages or unconfigured states.
-  if (
-    (cleanPath === '/portfolio' || cleanPath.startsWith('/portfolio/')) &&
-    status &&
-    !isSliceAvailable(status, 'caseStudies')
-  ) {
-    return {
-      kind: 'unavailable',
-      statusCode: 503,
-      reason: 'Case studies database query failed without fallback snapshot.'
-    };
-  }
-
-  // 4. Match published route (includes /, /services, /service-areas, /blog, core service pages, and matched DB slugs)
+  // 3. Match published route (includes /, /services, /service-areas, /blog, /portfolio, core services, published areas, and matched DB slugs)
   const allRoutes = buildAllRoutes(dataset);
-  const matched = allRoutes.find(r => r.path === cleanPath);
+  const matched = allRoutes.find(r => r.path.toLowerCase() === cleanPath);
   if (matched) {
     let fromLkg = Boolean(status?.usedLastKnownGood);
     if (cleanPath === '/' && status && (!status.configured || !isSliceAvailable(status, 'siteSettings'))) {
       fromLkg = true;
     }
-    if ((cleanPath === '/blog' || cleanPath.startsWith('/blog/')) && (stale.has('blogPosts') || (status && !isSliceAvailable(status, 'blogPosts')))) {
-      fromLkg = true;
-    }
-    if ((cleanPath === '/service-areas' || cleanPath.startsWith('/service-areas/')) && (stale.has('areas') || (status && !isSliceAvailable(status, 'areas') && !isSliceAvailable(status, 'zones')))) {
-      fromLkg = true;
-    }
-    if ((cleanPath === '/services' || cleanPath.startsWith('/services/')) && (stale.has('services') || (status && !isSliceAvailable(status, 'services')))) {
+    if (
+      (match.kind === 'blog_hub' || match.kind === 'blog_detail') &&
+      (stale.has('blogPosts') || (status && (!status.configured || !isSliceAvailable(status, 'blogPosts'))))
+    ) {
       fromLkg = true;
     }
     if (
-      (cleanPath === '/portfolio' || cleanPath.startsWith('/portfolio/')) &&
-      stale.has('caseStudies')
+      (match.kind === 'service_areas_hub' || match.kind === 'area_detail') &&
+      (stale.has('areas') || (status && (!status.configured || !isSliceAvailable(status, 'areas') || !isSliceAvailable(status, 'zones'))))
+    ) {
+      fromLkg = true;
+    }
+    if (
+      (match.kind === 'services_hub' || match.kind === 'service_detail') &&
+      (stale.has('services') || (status && (!status.configured || !isSliceAvailable(status, 'services'))))
+    ) {
+      fromLkg = true;
+    }
+    if (
+      (match.kind === 'portfolio_hub' || match.kind === 'portfolio_detail') &&
+      (stale.has('caseStudies') || (status && (!status.configured || !isSliceAvailable(status, 'caseStudies'))))
     ) {
       fromLkg = true;
     }
     return { kind: 'page', statusCode: 200, route: matched, fromLastKnownGood: fromLkg };
   }
 
-  // 5. Preserve distinction between confirmed missing DB detail record (404) and temporary outage / unconfigured DB (503)
-  const isBlogDetail = cleanPath.startsWith('/blog/');
-  const isAreaDetail = cleanPath.startsWith('/service-areas/');
-  const isServiceDetail = cleanPath.startsWith('/services/');
-  const isPortfolioDetail = cleanPath.startsWith('/portfolio/');
+  // 4. For unmatched single-segment DB-backed detail slugs:
+  //    - Invalid multi-segment nested paths (kind === 'unknown', e.g. /services/a/b) ALWAYS return HTTP 404.
+  //    - When DB is NOT configured: bundled published catalog is authoritative -> return true HTTP 404.
+  //    - When DB IS configured and the slice succeeded (or used LKG): slug is confirmed missing -> return true HTTP 404.
+  //    - Only when DB IS configured and the slice failed without LKG (transient outage): return HTTP 503 so custom DB slugs aren't deindexed.
+  const isBlogDetail = match.kind === 'blog_detail';
+  const isAreaDetail = match.kind === 'area_detail';
+  const isServiceDetail = match.kind === 'service_detail';
+  const isPortfolioDetail = match.kind === 'portfolio_detail';
   const isDatabaseDetailRoute = isBlogDetail || isAreaDetail || isServiceDetail || isPortfolioDetail;
 
-  if (status && isDatabaseDetailRoute) {
-    if (!status.configured) {
+  if (status && status.configured && isDatabaseDetailRoute) {
+    if (isBlogDetail && !isSliceAvailable(status, 'blogPosts')) {
       return {
         kind: 'unavailable',
         statusCode: 503,
-        reason: 'Unable to verify database-backed detail slug because database client is not configured.'
+        reason: 'Unable to verify custom blog article slug due to temporary database outage.'
       };
     }
 
-    if (isBlogDetail && !status.blogPostsOk) {
+    if (isAreaDetail && !isSliceAvailable(status, 'areas')) {
       return {
         kind: 'unavailable',
         statusCode: 503,
-        reason: 'Unable to verify blog article slug due to database query failure.'
+        reason: 'Unable to verify custom service area slug due to temporary database outage.'
       };
     }
 
-    if (isAreaDetail && !status.areasOk) {
+    if (isServiceDetail && !isSliceAvailable(status, 'services')) {
       return {
         kind: 'unavailable',
         statusCode: 503,
-        reason: 'Unable to verify service area slug due to database query failure.'
+        reason: 'Unable to verify custom service slug due to temporary database outage.'
       };
     }
 
-    if (isServiceDetail && !status.servicesOk) {
+    if (isPortfolioDetail && !isSliceAvailable(status, 'caseStudies')) {
       return {
         kind: 'unavailable',
         statusCode: 503,
-        reason: 'Unable to verify service slug due to database query failure.'
-      };
-    }
-
-    if (isPortfolioDetail && !status.caseStudiesOk) {
-      return {
-        kind: 'unavailable',
-        statusCode: 503,
-        reason: 'Unable to verify case study slug due to database query failure.'
+        reason: 'Unable to verify case study slug due to temporary database outage.'
       };
     }
   }
 
-  // 6. Truly unknown URLs and confirmed missing detail records -> HTTP 404
+  // 5. Truly unknown URLs, invalid nested paths, and confirmed missing detail records -> HTTP 404
   return { kind: 'not_found', statusCode: 404 };
 }
 
@@ -633,6 +636,7 @@ function renderCrawlableBody(route: ResolvedSeoRoute, dataset: LiveSeoDataset, b
           <span>SUNVILOZ CLEAN CARE</span>
         </a>
         <div style="display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap;">
+          <a href="/services" style="color: #E2E8F0; text-decoration: none; font-size: 0.9rem;">Services</a>
           <a href="/services/water-tank-cleaning" style="color: #E2E8F0; text-decoration: none; font-size: 0.9rem;">Water Tank Cleaning</a>
           <a href="/services/pipeline-cleaning" style="color: #E2E8F0; text-decoration: none; font-size: 0.9rem;">Pipeline Cleaning</a>
           <a href="/service-areas" style="color: #E2E8F0; text-decoration: none; font-size: 0.9rem;">Service Areas</a>
@@ -1014,17 +1018,22 @@ export function renderRouteHtmlFromTemplate(
       `window.__INITIAL_IMAGE_REGISTRY__ = ${safeJsonForHtmlScript(dataset.imageRegistry)};`
     );
   }
-  const isPublicHubFallback =
+  const isPublicFallbackRoute =
     route.path === '/' ||
     route.path === '/services' ||
+    route.path.startsWith('/services/') ||
     route.path === '/service-areas' ||
-    route.path === '/blog';
+    route.path.startsWith('/service-areas/') ||
+    route.path === '/blog' ||
+    route.path.startsWith('/blog/') ||
+    route.path === '/get-quote' ||
+    route.path === '/faq';
 
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'servicesFaqs')) {
     snapshotScripts.push(
       `window.__INITIAL_SERVICES_FAQS__ = ${safeJsonForHtmlScript(dataset.servicesFaqs)};`
     );
-  } else if (isPublicHubFallback) {
+  } else if (isPublicFallbackRoute) {
     snapshotScripts.push(
       `window.__INITIAL_SERVICES_FAQS__ = ${safeJsonForHtmlScript(INITIAL_SERVICES_FAQS)};`
     );
@@ -1032,10 +1041,11 @@ export function renderRouteHtmlFromTemplate(
 
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'services')) {
     const publicServices = dataset.services.filter(s => s.is_active !== false);
+    const resolvedServices = publicServices.length > 0 ? publicServices : INITIAL_SERVICES;
     snapshotScripts.push(
-      `window.__INITIAL_SERVICES__ = ${safeJsonForHtmlScript(publicServices)};`
+      `window.__INITIAL_SERVICES__ = ${safeJsonForHtmlScript(resolvedServices)};`
     );
-  } else if (isPublicHubFallback) {
+  } else if (isPublicFallbackRoute) {
     snapshotScripts.push(
       `window.__INITIAL_SERVICES__ = ${safeJsonForHtmlScript(INITIAL_SERVICES)};`
     );
@@ -1046,7 +1056,7 @@ export function renderRouteHtmlFromTemplate(
     snapshotScripts.push(
       `window.__INITIAL_BLOG_POSTS__ = ${safeJsonForHtmlScript(publicPosts)};`
     );
-  } else if (isPublicHubFallback) {
+  } else if (isPublicFallbackRoute) {
     snapshotScripts.push(
       `window.__INITIAL_BLOG_POSTS__ = ${safeJsonForHtmlScript(INITIAL_BLOG_POSTS.filter(p => p.published !== false))};`
     );
@@ -1054,10 +1064,11 @@ export function renderRouteHtmlFromTemplate(
 
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'zones')) {
     const publicZones = dataset.zones.filter(z => z.isVisible !== false && z.status !== 'draft');
+    const resolvedZones = publicZones.length > 0 ? publicZones : DEFAULT_SERVICE_ZONES;
     snapshotScripts.push(
-      `window.__INITIAL_ZONES__ = ${safeJsonForHtmlScript(publicZones)};`
+      `window.__INITIAL_ZONES__ = ${safeJsonForHtmlScript(resolvedZones)};`
     );
-  } else if (isPublicHubFallback) {
+  } else if (isPublicFallbackRoute) {
     snapshotScripts.push(
       `window.__INITIAL_ZONES__ = ${safeJsonForHtmlScript(DEFAULT_SERVICE_ZONES)};`
     );
@@ -1065,10 +1076,11 @@ export function renderRouteHtmlFromTemplate(
 
   if (dataset.status?.configured && isSliceAvailable(dataset.status, 'areas')) {
     const publicAreas = dataset.areas.filter(a => a.isVisible !== false && a.status === 'published');
+    const resolvedAreas = publicAreas.length > 0 ? publicAreas : DEFAULT_ZONE_AREAS;
     snapshotScripts.push(
-      `window.__INITIAL_AREAS__ = ${safeJsonForHtmlScript(publicAreas)};`
+      `window.__INITIAL_AREAS__ = ${safeJsonForHtmlScript(resolvedAreas)};`
     );
-  } else if (isPublicHubFallback) {
+  } else if (isPublicFallbackRoute) {
     snapshotScripts.push(
       `window.__INITIAL_AREAS__ = ${safeJsonForHtmlScript(DEFAULT_ZONE_AREAS)};`
     );

@@ -2,11 +2,11 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { HeaderConfig, NavItem } from '../types/header';
 import { 
   getHeaderConfig, 
-  saveHeaderConfig, 
+  saveHeaderConfigWithStatus,
   getNavItems, 
-  saveNavItem, 
-  deleteNavItem, 
-  reorderNavItems, 
+  saveNavItemWithStatus,
+  deleteNavItemWithStatus,
+  reorderNavItemsWithStatus,
   buildNavTree, 
   uploadLogoToStorage,
   DEFAULT_HEADER_CONFIG, 
@@ -19,6 +19,8 @@ interface HeaderNavContextType {
   navItems: NavItem[];
   navTree: NavItem[];
   isLoading: boolean;
+  loadError: string | null;
+  lastError: string | null;
   saveHeader: (config: HeaderConfig) => Promise<boolean>;
   saveNav: (item: NavItem) => Promise<boolean>;
   deleteNav: (id: string) => Promise<boolean>;
@@ -33,6 +35,8 @@ export const HeaderNavProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [headerConfig, setHeaderConfig] = useState<HeaderConfig>(DEFAULT_HEADER_CONFIG);
   const [navItems, setNavItems] = useState<NavItem[]>(DEFAULT_NAV_ITEMS);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -42,8 +46,10 @@ export const HeaderNavProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ]);
       setHeaderConfig(cfg);
       setNavItems(items);
-    } catch (err) {
+      setLoadError(null);
+    } catch (err: any) {
       console.error('Failed to load header data:', err);
+      setLoadError(err?.message || 'হেডার ও নেভিগেশন ডাটা লোড করা যায়নি।');
     } finally {
       setIsLoading(false);
     }
@@ -61,29 +67,47 @@ export const HeaderNavProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [loadData]);
 
   const saveHeader = async (config: HeaderConfig): Promise<boolean> => {
-    setHeaderConfig(config);
-    return await saveHeaderConfig(config);
+    const res = await saveHeaderConfigWithStatus(config);
+    if (res.success) {
+      setHeaderConfig(res.config || config);
+      setLastError(null);
+      return true;
+    }
+    setLastError(res.error || 'হেডার সেটিংস সংরক্ষণ ব্যর্থ হয়েছে।');
+    return false;
   };
 
   const saveNav = async (item: NavItem): Promise<boolean> => {
-    const success = await saveNavItem(item);
-    if (success) {
+    const res = await saveNavItemWithStatus(item);
+    if (res.success) {
+      setLastError(null);
       await loadData();
+      return true;
     }
-    return success;
+    setLastError(res.error || 'মেনু আইটেম সংরক্ষণ ব্যর্থ হয়েছে।');
+    return false;
   };
 
   const deleteNav = async (id: string): Promise<boolean> => {
-    const success = await deleteNavItem(id);
-    if (success) {
+    const res = await deleteNavItemWithStatus(id);
+    if (res.success) {
+      setLastError(null);
       await loadData();
+      return true;
     }
-    return success;
+    setLastError(res.error || 'মেনু আইটেম মুছে ফেলা যায়নি।');
+    return false;
   };
 
   const reorderNav = async (items: NavItem[]): Promise<boolean> => {
-    setNavItems(items);
-    return await reorderNavItems(items);
+    const res = await reorderNavItemsWithStatus(items);
+    if (res.success) {
+      setNavItems(items);
+      setLastError(null);
+      return true;
+    }
+    setLastError(res.error || 'মেনু ক্রম সংরক্ষণ ব্যর্থ হয়েছে।');
+    return false;
   };
 
   const uploadLogo = async (file: File) => {
@@ -101,6 +125,8 @@ export const HeaderNavProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         navItems,
         navTree,
         isLoading,
+        loadError,
+        lastError,
         saveHeader,
         saveNav,
         deleteNav,
@@ -123,6 +149,8 @@ export const useHeaderNav = (): HeaderNavContextType => {
       navItems: DEFAULT_NAV_ITEMS,
       navTree: buildNavTree(DEFAULT_NAV_ITEMS),
       isLoading: false,
+      loadError: null,
+      lastError: null,
       saveHeader: async () => false,
       saveNav: async () => false,
       deleteNav: async () => false,

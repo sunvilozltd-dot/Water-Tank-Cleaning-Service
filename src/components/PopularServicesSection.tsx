@@ -11,12 +11,14 @@ interface PopularServicesSectionProps {
   onOpenQuoteModal: (serviceName?: string) => void;
   onNavigate?: (path: string) => void;
   headingAs?: 'h1' | 'h2';
+  hideDirectoryLink?: boolean;
 }
 
 export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
   onOpenQuoteModal,
   onNavigate,
-  headingAs = 'h2'
+  headingAs = 'h2',
+  hideDirectoryLink = false
 }) => {
   const HeadingTag = headingAs;
   const { lang } = useLanguage();
@@ -196,31 +198,33 @@ export const PopularServicesSection: React.FC<PopularServicesSectionProps> = ({
         </div>
 
         {/* All Services Directory Link */}
-        <div className="mt-8 flex justify-center">
-          <a
-            href="/services"
-            onClick={(e) => {
-              if (
-                e.metaKey ||
-                e.ctrlKey ||
-                e.shiftKey ||
-                e.altKey ||
-                e.button !== 0
-              )
-                return;
-              e.preventDefault();
-              handleNavigateDetail('/services');
-            }}
-            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-[#E8F5F3] text-[#123047] border border-[#CBD5E1] text-xs sm:text-sm font-bold text-center transition-colors"
-          >
-            <span>
-              {lang === 'bn'
-                ? 'সকল পরিষ্কার সার্ভিস ও বিস্তারিত দেখুন'
-                : 'Explore All Cleaning Services'}
-            </span>
-            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </a>
-        </div>
+        {!hideDirectoryLink && (
+          <div className="mt-8 flex justify-center">
+            <a
+              href="/services"
+              onClick={(e) => {
+                if (
+                  e.metaKey ||
+                  e.ctrlKey ||
+                  e.shiftKey ||
+                  e.altKey ||
+                  e.button !== 0
+                )
+                  return;
+                e.preventDefault();
+                handleNavigateDetail('/services');
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-white hover:bg-[#E8F5F3] text-[#123047] border border-[#CBD5E1] text-xs sm:text-sm font-bold text-center transition-colors"
+            >
+              <span>
+                {lang === 'bn'
+                  ? 'সকল পরিষ্কার সার্ভিস ও বিস্তারিত দেখুন'
+                  : 'Explore All Cleaning Services'}
+              </span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </a>
+          </div>
+        )}
       </div>
     </section>
   );

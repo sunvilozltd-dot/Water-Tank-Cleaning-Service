@@ -34,12 +34,30 @@ const isPlaceholderValue = (val: string): boolean => {
   );
 };
 
+export const SUPABASE_NOT_CONFIGURED_MESSAGE =
+  'Supabase সংযোগ কনফিগার করা নেই। পরিবেশ ভ্যারিয়েবল (VITE_SUPABASE_URL এবং VITE_SUPABASE_ANON_KEY) সেট না থাকায় ডাটাবেজে ডাটা পড়া বা সংরক্ষণ করা যাচ্ছে না।';
+
 export const isSupabaseConfigured = (): boolean => {
+  const effectiveUrl =
+    viteSupabaseUrl ||
+    (typeof process !== 'undefined' && process.env
+      ? String(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim()
+      : '');
+  const effectiveKey =
+    viteSupabaseAnonKey ||
+    (typeof process !== 'undefined' && process.env
+      ? String(process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || '').trim()
+      : '');
+
   return Boolean(
-    rawSupabaseUrl &&
-      rawSupabaseAnonKey &&
-      rawSupabaseUrl.startsWith('https://') &&
-      !isPlaceholderValue(rawSupabaseUrl) &&
-      !isPlaceholderValue(rawSupabaseAnonKey)
+    effectiveUrl &&
+      effectiveKey &&
+      effectiveUrl.startsWith('https://') &&
+      !isPlaceholderValue(effectiveUrl) &&
+      !isPlaceholderValue(effectiveKey)
   );
+};
+
+export const getSupabaseConfigError = (): string | null => {
+  return isSupabaseConfigured() ? null : SUPABASE_NOT_CONFIGURED_MESSAGE;
 };

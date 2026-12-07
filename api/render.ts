@@ -42,8 +42,10 @@ export async function renderPathToResponse(
   headers: Record<string, string>;
   body: string;
 }> {
-  const dataset = customDataset || (await fetchLiveSeoDataset(undefined, getRequiredSlicesForPath(rawPath)));
-  const resolution = resolveRoute(rawPath, dataset);
+  const normalizedPath = normalizePathname(rawPath);
+  const fetchPlan = getRequiredSlicesForPath(normalizedPath);
+  const dataset = customDataset || (await fetchLiveSeoDataset(undefined, { ...fetchPlan, targetPath: normalizedPath }));
+  const resolution = resolveRoute(normalizedPath, dataset);
 
   if (resolution.kind === 'redirect') {
     return {

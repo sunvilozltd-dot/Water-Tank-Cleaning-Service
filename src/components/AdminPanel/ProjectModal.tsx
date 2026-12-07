@@ -9,7 +9,7 @@ import { LOCATIONS_DATA } from '../../data/locationsData';
 interface ProjectModalProps {
   project: ProjectItem | null;
   onClose: () => void;
-  onSave: (project: ProjectItem) => void;
+  onSave: (project: ProjectItem) => Promise<{ success: boolean; error?: string } | void> | void;
 }
 
 const SERVICE_SLUG_OPTIONS = [
@@ -67,6 +67,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose, on
 
   const [uploadingBefore, setUploadingBefore] = useState(false);
   const [uploadingAfter, setUploadingAfter] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [validationError, setValidationError] = useState<string>('');
 
   const handleBeforeFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -188,14 +189,25 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose, on
       sourceType: formData.sourceType || 'company_work'
     };
 
-    if (finalData.beforeImage && !finalData.beforeImage.startsWith('data:')) {
-      await persistImageChange('project', 'before', finalData.beforeImage, finalData.id);
-    }
-    if (finalData.afterImage && !finalData.afterImage.startsWith('data:')) {
-      await persistImageChange('project', 'after', finalData.afterImage, finalData.id);
-    }
+    setSaving(true);
+    try {
+      const res = await onSave(finalData);
+      if (res && res.success === false) {
+        setValidationError(res.error || 'কেস স্টাডি ডাটাবেজে সংরক্ষণ করা যায়নি। আপনার পরিবর্তনগুলো ফর্মে রাখা হয়েছে।');
+        return;
+      }
 
-    onSave(finalData);
+      if (finalData.beforeImage && !finalData.beforeImage.startsWith('data:')) {
+        await persistImageChange('project', 'before', finalData.beforeImage, finalData.id);
+      }
+      if (finalData.afterImage && !finalData.afterImage.startsWith('data:')) {
+        await persistImageChange('project', 'after', finalData.afterImage, finalData.id);
+      }
+    } catch (err: any) {
+      setValidationError(err?.message || 'কেস স্টাডি সংরক্ষণ করতে ত্রুটি হয়েছে।');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -611,16 +623,22 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, onClose, on
             <span>Featured Case Study</span>
           </label>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={onClose} className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs hover:bg-slate-700 cursor-pointer">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs hover:bg-slate-700 cursor-pointer disabled:opacity-50"
+            >
               বাতিল (Cancel)
             </button>
             <button
               type="button"
+              disabled={saving}
               onClick={handleSave}
-              className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 shadow cursor-pointer"
+              className="px-5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg text-xs flex items-center gap-1.5 shadow cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{formData.status === 'published' ? 'সেভ ও পাবলিশ করুন' : 'ড্রাফট সেভ করুন'}</span>
+              <span>{saving ? 'সংরক্ষণ হচ্ছে...' : formData.status === 'published' ? 'সেভ ও পাবলিশ করুন' : 'ড্রাফট সেভ করুন'}</span>
             </button>
           </div>
         </div>

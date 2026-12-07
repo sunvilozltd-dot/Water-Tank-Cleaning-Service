@@ -21,11 +21,119 @@ export const WHATSAPP_DIGITS = SUNVILOZ_BUSINESS_CONFIG.whatsappNumber;
 export const WHATSAPP_DISPLAY = PRIMARY_PHONE_DISPLAY;
 export const WHATSAPP_LOCAL = PRIMARY_PHONE_DIGITS;
 
+export const STATIC_REDIRECTS: Record<string, { destination: string; statusCode: 301 | 302 }> = {
+  '/water-tank-cleaning-service': { destination: '/services/water-tank-cleaning', statusCode: 301 },
+  '/pipeline-cleaning-service': { destination: '/services/pipeline-cleaning', statusCode: 301 },
+  '/services/water-pipeline-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
+  '/services/pipe-line-cleaning': { destination: '/services/pipeline-cleaning', statusCode: 301 },
+  '/services/underground-tank-cleaning': { destination: '/services/underground-water-tank-cleaning', statusCode: 301 },
+  '/services/overhead-water-tank-cleaning': { destination: '/services/overhead-tank-cleaning', statusCode: 301 },
+  '/services/both-water-tank-cleaning': { destination: '/services/water-tank-cleaning', statusCode: 301 },
+  '/services/both-water-tank-cleaning-with-pipeline': { destination: '/services/water-tank-cleaning', statusCode: 301 },
+  '/services/water-pipeline-cleaning-both-water-tank': { destination: '/services/pipeline-cleaning', statusCode: 301 },
+  '/areas': { destination: '/service-areas', statusCode: 301 },
+  '/projects': { destination: '/portfolio', statusCode: 301 },
+  '/terms-and-conditions': { destination: '/terms', statusCode: 301 },
+  '/pricing': { destination: '/get-quote', statusCode: 301 },
+  '/services-faq': { destination: '/faq', statusCode: 301 },
+  '/quote': { destination: '/get-quote', statusCode: 301 },
+  '/tips': { destination: '/blog', statusCode: 301 }
+};
+
+export type PublicRouteMatchKind =
+  | 'home'
+  | 'static_redirect'
+  | 'services_hub'
+  | 'service_detail'
+  | 'service_areas_hub'
+  | 'area_detail'
+  | 'blog_hub'
+  | 'blog_detail'
+  | 'portfolio_hub'
+  | 'portfolio_detail'
+  | 'reviews'
+  | 'faq'
+  | 'get_quote'
+  | 'static_page'
+  | 'unknown';
+
+export interface PublicRouteMatch {
+  kind: PublicRouteMatchKind;
+  normalizedPath: string;
+  lowerPath: string;
+  slug?: string;
+  redirect?: { destination: string; statusCode: 301 | 302 };
+}
+
+const STATIC_PUBLIC_PAGES = new Set(['/about', '/contact', '/privacy-policy', '/terms']);
+
 export function normalizePathname(rawPath?: string): string {
-  const withoutQuery = (rawPath || '/').split('?')[0].split('#')[0].trim();
+  const withoutQuery = String(rawPath || '/').split('?')[0].split('#')[0].trim();
   if (!withoutQuery || withoutQuery === '/') return '/';
-  const clean = `/${withoutQuery.replace(/^\/+|\/+$/g, '')}`;
-  return clean || '/';
+  const collapsed = withoutQuery.replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
+  if (!collapsed) return '/';
+  return `/${collapsed}`;
+}
+
+export function matchPublicRoutePath(rawPath?: string): PublicRouteMatch {
+  const normalizedPath = normalizePathname(rawPath);
+  const lowerPath = normalizedPath === '/' ? '/' : normalizedPath.toLowerCase();
+
+  if (STATIC_REDIRECTS[lowerPath]) {
+    return {
+      kind: 'static_redirect',
+      normalizedPath,
+      lowerPath,
+      redirect: STATIC_REDIRECTS[lowerPath]
+    };
+  }
+
+  const segments = normalizedPath === '/' ? [] : normalizedPath.slice(1).split('/');
+  const lowerSegments = segments.map(s => s.toLowerCase());
+
+  if (lowerSegments.length === 2 && lowerSegments[0] === 'areas' && lowerSegments[1]) {
+    const slug = lowerSegments[1].replace(/^water-tank-cleaning-/, '');
+    return {
+      kind: 'static_redirect',
+      normalizedPath,
+      lowerPath,
+      slug,
+      redirect: { destination: `/service-areas/${slug}`, statusCode: 301 }
+    };
+  }
+
+  if (lowerSegments.length === 2 && lowerSegments[0] === 'tips' && lowerSegments[1]) {
+    return {
+      kind: 'static_redirect',
+      normalizedPath,
+      lowerPath,
+      slug: lowerSegments[1],
+      redirect: { destination: `/blog/${lowerSegments[1]}`, statusCode: 301 }
+    };
+  }
+
+  if (lowerPath === '/') return { kind: 'home', normalizedPath, lowerPath };
+  if (lowerPath === '/services') return { kind: 'services_hub', normalizedPath, lowerPath };
+  if (lowerPath === '/service-areas') return { kind: 'service_areas_hub', normalizedPath, lowerPath };
+  if (lowerPath === '/blog') return { kind: 'blog_hub', normalizedPath, lowerPath };
+  if (lowerPath === '/portfolio') return { kind: 'portfolio_hub', normalizedPath, lowerPath };
+  if (lowerPath === '/reviews') return { kind: 'reviews', normalizedPath, lowerPath };
+  if (lowerPath === '/faq') return { kind: 'faq', normalizedPath, lowerPath };
+  if (lowerPath === '/get-quote') return { kind: 'get_quote', normalizedPath, lowerPath };
+  if (STATIC_PUBLIC_PAGES.has(lowerPath)) {
+    return { kind: 'static_page', normalizedPath, lowerPath };
+  }
+
+  // Strictly match 2-segment detail routes so invalid deep nested paths (e.g. /services/a/b) classify as 'unknown'
+  if (lowerSegments.length === 2 && lowerSegments[1]) {
+    const [prefix, slug] = lowerSegments;
+    if (prefix === 'services') return { kind: 'service_detail', normalizedPath, lowerPath, slug };
+    if (prefix === 'service-areas') return { kind: 'area_detail', normalizedPath, lowerPath, slug };
+    if (prefix === 'blog') return { kind: 'blog_detail', normalizedPath, lowerPath, slug };
+    if (prefix === 'portfolio') return { kind: 'portfolio_detail', normalizedPath, lowerPath, slug };
+  }
+
+  return { kind: 'unknown', normalizedPath, lowerPath };
 }
 
 export function extractRouteKey(canonicalPath?: string, canonicalUrl?: string): string {
@@ -132,7 +240,7 @@ export function getCanonicalUrl(path: string, baseOrigin: string = SITE_DOMAIN):
 
 export const DEFAULT_HOME_SEO_TITLE = 'Water Tank Cleaning Service in Dhaka | SUNVILOZ';
 export const DEFAULT_HOME_SEO_DESCRIPTION =
-  'Water tank cleaning service in Dhaka for overhead and underground water tanks and pipelines. Trained team, high-pressure wash, and food-grade sanitization. WhatsApp: 01609-999612.';
+  'Professional water tank cleaning service in Dhaka for overhead, underground tanks & pipelines. High-pressure wash & safe sanitizing. Call 01609-999612.';
 
 export function formatSeoTitle(rawTitle?: string): string {
   const brand = 'SUNVILOZ CLEAN CARE';

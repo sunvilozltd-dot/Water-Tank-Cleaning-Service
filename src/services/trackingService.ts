@@ -1,5 +1,5 @@
 import { TrackingSettings, ConsentPreferences, TrackingEventLogItem, StandardTrackParams, TrackEventPlatform } from '../types/tracking';
-import { isSupabaseConfigured } from '../utils/supabaseConfig';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../utils/supabaseConfig';
 const getSupabaseClient = async () => (await import('../utils/supabaseClient')).supabase;
 
 const TRACKING_SETTINGS_KEY = 'sunviloz_tracking_settings_v3';
@@ -299,51 +299,142 @@ export async function getTrackingSettings(): Promise<TrackingSettings> {
   return settings;
 }
 
-export async function saveTrackingSettings(settings: TrackingSettings): Promise<boolean> {
+export async function getTrackingSettingsWithStatus(): Promise<{
+  settings: TrackingSettings;
+  fromDatabase: boolean;
+  error?: string;
+}> {
+  let fallback: TrackingSettings = { ...DEFAULT_TRACKING_SETTINGS };
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(TRACKING_SETTINGS_KEY);
+      if (cached) {
+        fallback = { ...DEFAULT_TRACKING_SETTINGS, ...JSON.parse(cached) };
+      }
+    } catch {
+      // ignore cache parse errors
+    }
+  }
+
+  if (!isSupabaseConfigured()) {
+    return {
+      settings: fallback,
+      fromDatabase: false,
+      error: SUPABASE_NOT_CONFIGURED_MESSAGE
+    };
+  }
+
+  try {
+    const supabase = await getSupabaseClient();
+    const { data, error } = await supabase
+      .from('tracking_settings')
+      .select('*')
+      .eq('id', 'primary')
+      .maybeSingle();
+
+    if (error) {
+      return {
+        settings: fallback,
+        fromDatabase: false,
+        error: `ট্র্যাকিং সেটিংস লোড করা যায়নি: ${error.message}`
+      };
+    }
+
+    if (!data) {
+      return { settings: fallback, fromDatabase: true };
+    }
+
+    const dbPixelId = (data.meta_pixel_id || '').trim();
+    const dbGa4Id = (data.ga4_measurement_id || '').trim();
+    const loaded: TrackingSettings = {
+      id: data.id || 'primary',
+      metaEnabled: dbPixelId ? Boolean(data.meta_enabled) : Boolean(fallback.metaPixelId),
+      metaPixelId: dbPixelId || fallback.metaPixelId,
+      metaTestEventCode: data.meta_test_event_code || '',
+      metaCapiEnabled: Boolean(data.meta_capi_enabled),
+      googleAnalyticsEnabled: dbGa4Id ? Boolean(data.google_analytics_enabled) : Boolean(fallback.ga4MeasurementId),
+      ga4MeasurementId: dbGa4Id || fallback.ga4MeasurementId,
+      googleTagManagerEnabled: Boolean(data.google_tag_manager_enabled),
+      gtmContainerId: data.gtm_container_id || '',
+      googleAdsEnabled: Boolean(data.google_ads_enabled),
+      googleAdsConversionId: data.google_ads_conversion_id || '',
+      googleAdsConversionLabel: data.google_ads_conversion_label || '',
+      googleSearchConsoleCode: data.google_search_console_code || '',
+      debugMode: Boolean(data.debug_mode),
+      consentRequired: data.consent_required !== undefined ? Boolean(data.consent_required) : true,
+      consentBannerTitle: data.consent_banner_title || DEFAULT_TRACKING_SETTINGS.consentBannerTitle,
+      consentBannerDesc: data.consent_banner_desc || DEFAULT_TRACKING_SETTINGS.consentBannerDesc,
+      updatedAt: data.updated_at
+    };
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(TRACKING_SETTINGS_KEY, JSON.stringify(loaded));
+    }
+    return { settings: loaded, fromDatabase: true };
+  } catch (err: any) {
+    return {
+      settings: fallback,
+      fromDatabase: false,
+      error: err?.message || 'ট্র্যাকিং সেটিংস লোড করতে ডাটাবেজ সংযোগে সমস্যা হয়েছে।'
+    };
+  }
+}
+
+export async function saveTrackingSettingsWithStatus(
+  settings: TrackingSettings
+): Promise<{ success: boolean; error?: string; settings?: TrackingSettings }> {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
   const updated: TrackingSettings = {
     ...settings,
     updatedAt: new Date().toISOString()
   };
 
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(TRACKING_SETTINGS_KEY, JSON.stringify(updated));
-    window.dispatchEvent(new CustomEvent(TRACKING_SETTINGS_EVENT, { detail: updated }));
-  }
+  try {
+    const payload = {
+      id: 'primary',
+      meta_enabled: updated.metaEnabled,
+      meta_pixel_id: updated.metaPixelId || null,
+      meta_test_event_code: updated.metaTestEventCode || null,
+      meta_capi_enabled: updated.metaCapiEnabled,
+      google_analytics_enabled: updated.googleAnalyticsEnabled,
+      ga4_measurement_id: updated.ga4MeasurementId || null,
+      google_tag_manager_enabled: updated.googleTagManagerEnabled,
+      gtm_container_id: updated.gtmContainerId || null,
+      google_ads_enabled: updated.googleAdsEnabled,
+      google_ads_conversion_id: updated.googleAdsConversionId || null,
+      google_ads_conversion_label: updated.googleAdsConversionLabel || null,
+      google_search_console_code: updated.googleSearchConsoleCode || null,
+      debug_mode: updated.debugMode,
+      consent_required: updated.consentRequired,
+      consent_banner_title: updated.consentBannerTitle,
+      consent_banner_desc: updated.consentBannerDesc,
+      updated_at: updated.updatedAt
+    };
 
-  applyTrackingScripts(updated);
-
-  if (isSupabaseConfigured()) {
-    try {
-      const payload = {
-        id: 'primary',
-        meta_enabled: updated.metaEnabled,
-        meta_pixel_id: updated.metaPixelId || null,
-        meta_test_event_code: updated.metaTestEventCode || null,
-        meta_capi_enabled: updated.metaCapiEnabled,
-        google_analytics_enabled: updated.googleAnalyticsEnabled,
-        ga4_measurement_id: updated.ga4MeasurementId || null,
-        google_tag_manager_enabled: updated.googleTagManagerEnabled,
-        gtm_container_id: updated.gtmContainerId || null,
-        google_ads_enabled: updated.googleAdsEnabled,
-        google_ads_conversion_id: updated.googleAdsConversionId || null,
-        google_ads_conversion_label: updated.googleAdsConversionLabel || null,
-        google_search_console_code: updated.googleSearchConsoleCode || null,
-        debug_mode: updated.debugMode,
-        consent_required: updated.consentRequired,
-        consent_banner_title: updated.consentBannerTitle,
-        consent_banner_desc: updated.consentBannerDesc,
-        updated_at: updated.updatedAt
-      };
-
-      const supabase = await getSupabaseClient();
-      await supabase.from('tracking_settings').upsert(payload, { onConflict: 'id' });
-      return true;
-    } catch {
-      return false;
+    const supabase = await getSupabaseClient();
+    const { error } = await supabase.from('tracking_settings').upsert(payload, { onConflict: 'id' });
+    if (error) {
+      console.error('Supabase tracking_settings save error:', error.message);
+      return { success: false, error: `ট্র্যাকিং সেটিংস সংরক্ষণ করা যায়নি: ${error.message}` };
     }
-  }
 
-  return true;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(TRACKING_SETTINGS_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent(TRACKING_SETTINGS_EVENT, { detail: updated }));
+    }
+    applyTrackingScripts(updated);
+    return { success: true, settings: updated };
+  } catch (err: any) {
+    console.error('Failed to save tracking settings to Supabase:', err);
+    return { success: false, error: err?.message || 'ট্র্যাকিং সেটিংস সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+}
+
+export async function saveTrackingSettings(settings: TrackingSettings): Promise<boolean> {
+  const res = await saveTrackingSettingsWithStatus(settings);
+  return res.success;
 }
 
 /**

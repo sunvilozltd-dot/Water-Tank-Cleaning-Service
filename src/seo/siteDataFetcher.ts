@@ -14,6 +14,7 @@ import { ArticleImage } from '../types/blog';
 import { PublicCustomerReview } from '../types/review';
 import { detectReviewLanguage } from '../utils/reviewImportUtils';
 import { getProductionDomain } from '../config/siteDomain';
+import { matchPublicRoutePath, normalizePathname } from './seoResolver';
 
 export interface LiveServiceSummary {
   id: string;
@@ -236,10 +237,18 @@ export interface FetchLiveSeoOptions {
   cacheLastKnownGood?: boolean;
   queryTimeoutMs?: number;
   bypassRemoteLkg?: boolean;
+  /** Optional raw route path; when provided without explicit slices, derives minimal slices automatically */
+  targetPath?: string;
   /** Optional route-scoped subset of slices to query instead of all tables */
   slices?: SeoSliceName[];
   /** Whether to query public_customer_reviews (default: true when slices omitted, false unless requested) */
   includePublicReviews?: boolean;
+  /** Omit heavy markdown body columns (content/content_bn) when only article summaries/metadata are needed */
+  blogSummaryOnly?: boolean;
+  /** Fetch a single published blog article by slug (preserves full LKG cache) */
+  targetBlogSlug?: string;
+  /** Fetch a single published case study by slug/id (preserves full LKG cache) */
+  targetCaseStudySlug?: string;
 }
 
 export interface SupabaseEnvValidation {
@@ -261,96 +270,128 @@ const ALL_SEO_SLICES: SeoSliceName[] = [
   'servicesFaqs'
 ];
 
-/**
- * Determines the minimal set of Supabase slices needed to SSR-render a given pathname.
- * Always includes `siteSettings` and `redirects` so branding, contact config, and redirect rules
- * remain authoritative on every route while avoiding unnecessary table queries.
- */
-export function getRequiredSlicesForPath(pathname: string): {
+export interface RouteSeoFetchPlan {
+  normalizedPath: string;
   slices: SeoSliceName[];
   includePublicReviews: boolean;
-} {
-  const clean =
-    '/' +
-    String(pathname || '/')
-      .split('?')[0]
-      .split('#')[0]
-      .trim()
-      .replace(/^\/+|\/+$/g, '');
-  const normalized = clean === '/' ? '/' : clean.toLowerCase();
+  blogSummaryOnly?: boolean;
+  targetBlogSlug?: string;
+  targetCaseStudySlug?: string;
+}
 
-  if (normalized === '/') {
-    return {
-      slices: [
-        'siteSettings',
-        'redirects',
-        'homepageSections',
-        'imageRegistry',
-        'services',
-        'zones',
-        'areas',
-        'caseStudies',
-        'servicesFaqs',
-        'blogPosts'
-      ],
-      includePublicReviews: false
-    };
+/**
+ * Determines the minimal set of Supabase slices and query filters needed to SSR-render a given pathname.
+ * Reuses the project's shared route matcher & path normalization (`matchPublicRoutePath` / `normalizePathname`).
+ */
+export function getRequiredSlicesForPath(pathname: string): RouteSeoFetchPlan {
+  const match = matchPublicRoutePath(pathname);
+
+  switch (match.kind) {
+    case 'static_redirect':
+      // Only check DB url_redirects so an active DB rule can still take precedence; skip all content tables
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['redirects'],
+        includePublicReviews: false
+      };
+
+    case 'home':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: [
+          'siteSettings',
+          'redirects',
+          'homepageSections',
+          'imageRegistry',
+          'services',
+          'zones',
+          'areas',
+          'caseStudies',
+          'servicesFaqs',
+          'blogPosts'
+        ],
+        includePublicReviews: false,
+        blogSummaryOnly: true
+      };
+
+    case 'services_hub':
+    case 'service_detail':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'services', 'imageRegistry'],
+        includePublicReviews: false
+      };
+
+    case 'service_areas_hub':
+    case 'area_detail':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'zones', 'areas'],
+        includePublicReviews: false
+      };
+
+    case 'blog_hub':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'blogPosts'],
+        includePublicReviews: false,
+        blogSummaryOnly: true
+      };
+
+    case 'blog_detail':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'blogPosts'],
+        includePublicReviews: false,
+        targetBlogSlug: match.slug
+      };
+
+    case 'portfolio_hub':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'caseStudies'],
+        includePublicReviews: false
+      };
+
+    case 'portfolio_detail':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'caseStudies'],
+        includePublicReviews: false,
+        targetCaseStudySlug: match.slug
+      };
+
+    case 'reviews':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects'],
+        includePublicReviews: true
+      };
+
+    case 'faq':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'servicesFaqs'],
+        includePublicReviews: false
+      };
+
+    case 'get_quote':
+      return {
+        normalizedPath: match.normalizedPath,
+        slices: ['siteSettings', 'redirects', 'services'],
+        includePublicReviews: false
+      };
+
+    case 'static_page':
+    case 'unknown':
+    default:
+      // Static pages (/about, /contact, /privacy-policy, /terms) and unknown / invalid nested paths
+      return {
+        normalizedPath: normalizePathname(pathname),
+        slices: ['siteSettings', 'redirects'],
+        includePublicReviews: false
+      };
   }
-
-  if (normalized === '/services' || normalized.startsWith('/services/')) {
-    return {
-      slices: ['siteSettings', 'redirects', 'services', 'imageRegistry', 'servicesFaqs'],
-      includePublicReviews: false
-    };
-  }
-
-  if (normalized === '/service-areas' || normalized.startsWith('/service-areas/')) {
-    return {
-      slices: ['siteSettings', 'redirects', 'zones', 'areas'],
-      includePublicReviews: false
-    };
-  }
-
-  if (normalized === '/blog' || normalized.startsWith('/blog/')) {
-    return {
-      slices: ['siteSettings', 'redirects', 'blogPosts'],
-      includePublicReviews: false
-    };
-  }
-
-  if (normalized === '/portfolio' || normalized.startsWith('/portfolio/')) {
-    return {
-      slices: ['siteSettings', 'redirects', 'caseStudies'],
-      includePublicReviews: false
-    };
-  }
-
-  if (normalized === '/reviews') {
-    return {
-      slices: ['siteSettings', 'redirects'],
-      includePublicReviews: true
-    };
-  }
-
-  if (normalized === '/faq') {
-    return {
-      slices: ['siteSettings', 'redirects', 'servicesFaqs'],
-      includePublicReviews: false
-    };
-  }
-
-  if (normalized === '/get-quote') {
-    return {
-      slices: ['siteSettings', 'redirects', 'services'],
-      includePublicReviews: false
-    };
-  }
-
-  // Static pages (/privacy-policy, /terms, /contact, /about, or unknown paths)
-  return {
-    slices: ['siteSettings', 'redirects'],
-    includePublicReviews: false
-  };
 }
 
 const DEFAULT_QUERY_TIMEOUT_MS = 6000;
@@ -1218,12 +1259,34 @@ export async function fetchLiveSeoDataset(
   const db = resolved.client;
   const useLastKnownGood = options.useLastKnownGood ?? !customClient;
   const cacheLastKnownGood = options.cacheLastKnownGood ?? !customClient;
-  const requestedSlices = new Set<SeoSliceName>(
-    options.slices && options.slices.length > 0 ? options.slices : ALL_SEO_SLICES
-  );
-  const isFullFetch = ALL_SEO_SLICES.every(s => requestedSlices.has(s));
+  const derivedPlan =
+    options.targetPath && (!options.slices || options.slices.length === 0)
+      ? getRequiredSlicesForPath(options.targetPath)
+      : null;
+
+  const effectiveSlices =
+    options.slices && options.slices.length > 0
+      ? options.slices
+      : derivedPlan
+      ? derivedPlan.slices
+      : ALL_SEO_SLICES;
+  const requestedSlices = new Set<SeoSliceName>(effectiveSlices);
+  const blogSummaryOnly = Boolean(options.blogSummaryOnly ?? derivedPlan?.blogSummaryOnly);
+  const targetBlogSlug = (options.targetBlogSlug ?? derivedPlan?.targetBlogSlug)?.trim() || undefined;
+  const targetCaseStudySlug =
+    (options.targetCaseStudySlug ?? derivedPlan?.targetCaseStudySlug)?.trim() || undefined;
+
+  const isFullFetch =
+    ALL_SEO_SLICES.every(s => requestedSlices.has(s)) &&
+    !blogSummaryOnly &&
+    !targetBlogSlug &&
+    !targetCaseStudySlug;
   const shouldFetchReviews =
-    options.includePublicReviews !== undefined ? options.includePublicReviews : isFullFetch;
+    options.includePublicReviews !== undefined
+      ? options.includePublicReviews
+      : derivedPlan
+      ? derivedPlan.includePublicReviews
+      : isFullFetch;
 
   const envTimeout =
     typeof process !== 'undefined' && process.env
@@ -1338,24 +1401,92 @@ export async function fetchLiveSeoDataset(
         )
       : skippedResult(),
     requestedSlices.has('blogPosts')
-      ? safeQuery(
-          db
-            .from('blog_posts')
-            .select('id, slug, title, title_bn, excerpt, excerpt_bn, content, content_bn, image_url, author, category, category_bn, read_time, read_time_bn, featured, published_at, updated_at, published, seo')
-            .eq('published', true)
-            .order('published_at', { ascending: false }),
-          queryTimeoutMs
-        )
+      ? (async () => {
+          const blogSelectCols: string = blogSummaryOnly
+            ? 'id, slug, title, title_bn, excerpt, excerpt_bn, image_url, author, category, category_bn, read_time, read_time_bn, featured, published_at, updated_at, published, seo'
+            : 'id, slug, title, title_bn, excerpt, excerpt_bn, content, content_bn, image_url, author, category, category_bn, read_time, read_time_bn, featured, published_at, updated_at, published, seo';
+          if (targetBlogSlug) {
+            const bySlug = await safeQuery(
+              db
+                .from('blog_posts')
+                .select(blogSelectCols)
+                .eq('published', true)
+                .eq('slug', targetBlogSlug)
+                .limit(1),
+              queryTimeoutMs
+            );
+            if (bySlug.error || (Array.isArray(bySlug.data) && bySlug.data.length > 0)) {
+              return bySlug;
+            }
+            // Fallback lookup by id in case a published route matches post.id
+            return await safeQuery(
+              db
+                .from('blog_posts')
+                .select(blogSelectCols)
+                .eq('published', true)
+                .eq('id', targetBlogSlug)
+                .limit(1),
+              queryTimeoutMs
+            );
+          }
+          return await safeQuery(
+            db
+              .from('blog_posts')
+              .select(blogSelectCols)
+              .eq('published', true)
+              .order('published_at', { ascending: false }),
+            queryTimeoutMs
+          );
+        })()
       : skippedResult(),
     requestedSlices.has('caseStudies')
-      ? safeQuery(
-          db
-            .from('portfolio_projects')
-            .select('*')
-            .eq('customer_consent_granted', true)
-            .order('service_date', { ascending: false }),
-          queryTimeoutMs
-        )
+      ? (async () => {
+          if (targetCaseStudySlug) {
+            const bySlug = await safeQuery(
+              db
+                .from('portfolio_projects')
+                .select('*')
+                .eq('customer_consent_granted', true)
+                .eq('slug', targetCaseStudySlug)
+                .limit(1),
+              queryTimeoutMs
+            );
+            if (!bySlug.error && Array.isArray(bySlug.data) && bySlug.data.length > 0) {
+              return bySlug;
+            }
+            // Graceful fallback if older schema lacks `slug` column
+            if (bySlug.error && /column|pgrst204|42703/i.test(bySlug.error.message || '')) {
+              return await safeQuery(
+                db
+                  .from('portfolio_projects')
+                  .select('*')
+                  .eq('customer_consent_granted', true)
+                  .order('service_date', { ascending: false }),
+                queryTimeoutMs
+              );
+            }
+            if (bySlug.error) {
+              return bySlug;
+            }
+            return await safeQuery(
+              db
+                .from('portfolio_projects')
+                .select('*')
+                .eq('customer_consent_granted', true)
+                .eq('id', targetCaseStudySlug)
+                .limit(1),
+              queryTimeoutMs
+            );
+          }
+          return await safeQuery(
+            db
+              .from('portfolio_projects')
+              .select('*')
+              .eq('customer_consent_granted', true)
+              .order('service_date', { ascending: false }),
+            queryTimeoutMs
+          );
+        })()
       : skippedResult(),
     requestedSlices.has('redirects')
       ? safeQuery(
@@ -1554,7 +1685,7 @@ export async function fetchLiveSeoDataset(
     anyFreshSuccess = true;
     dataset.blogPosts = Array.isArray(blogRes.data) ? blogRes.data.map(normalizeBlogRow) : [];
     sliceDetails.blogPosts = { ok: true, count: dataset.blogPosts.length };
-    if (cacheLastKnownGood) {
+    if (cacheLastKnownGood && !targetBlogSlug && !blogSummaryOnly) {
       lastKnownGoodStore.blogPosts = { value: dataset.blogPosts, savedAt: nowMs };
     }
   }
@@ -1586,7 +1717,7 @@ export async function fetchLiveSeoDataset(
           .filter(c => c.status === 'published' && c.customerConsentGranted === true)
       : [];
     sliceDetails.caseStudies = { ok: true, count: dataset.caseStudies.length };
-    if (cacheLastKnownGood) {
+    if (cacheLastKnownGood && !targetCaseStudySlug) {
       lastKnownGoodStore.caseStudies = { value: dataset.caseStudies, savedAt: nowMs };
     }
   }

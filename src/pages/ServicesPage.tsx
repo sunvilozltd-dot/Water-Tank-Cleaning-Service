@@ -49,7 +49,60 @@ export const ServicesPage: React.FC<ServicesPageProps> = ({ onOpenQuoteModal, on
       />
       <Breadcrumbs items={[{ label: lang === 'bn' ? 'সার্ভিসসমূহ' : 'Services', href: '/services' }]} />
 
-      <ServicesSection onOpenQuoteModal={onOpenQuoteModal} onNavigate={onNavigate} headingAs="h1" />
+      <ServicesSection
+        onOpenQuoteModal={onOpenQuoteModal}
+        onNavigate={onNavigate}
+        headingAs="h1"
+        hideDirectoryLink
+      />
+
+      <section
+        aria-labelledby="complete-water-tank-service-heading"
+        className="bg-white rounded-2xl border border-[#E2E8F0] p-6 sm:p-8 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-6"
+      >
+        <div className="space-y-2 max-w-2xl">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#0F766E]">
+            {lang === 'bn' ? 'পূর্ণাঙ্গ গাইড ও সার্ভিস' : 'Complete Service Pillar'}
+          </span>
+          <h2
+            id="complete-water-tank-service-heading"
+            className="text-xl sm:text-2xl font-extrabold text-[#123047] leading-snug"
+          >
+            {lang === 'bn'
+              ? 'ঢাকায় সম্পূর্ণ পানির ট্যাংক পরিষ্কার সার্ভিস (ওভারহেড ও আন্ডারগ্রাউন্ড)'
+              : 'Complete Water Tank Cleaning Service in Dhaka (Overhead & Underground)'}
+          </h2>
+          <p className="text-sm text-[#475569] leading-relaxed">
+            {lang === 'bn'
+              ? 'বাসা, অ্যাপার্টমেন্ট ও বাণিজ্যিক ভবনের পানির ট্যাংক পরিষ্কারের ৮-ধাপের প্রফেশনাল পদ্ধতি, স্বাস্থ্যসম্মত জীবাণুমুক্তকরণ এবং ঢাকার সার্ভিস এরিয়া সম্পর্কে বিস্তারিত জানুন।'
+              : 'Explore our complete 8-step hygienic water tank cleaning process for residential and commercial buildings, safe sanitization standards, and Dhaka service coverage.'}
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+          <a
+            href="/services/water-tank-cleaning"
+            onClick={(e) => handleServiceLink('/services/water-tank-cleaning', e)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#0D655E] text-white text-xs sm:text-sm font-bold transition-colors no-underline"
+          >
+            <span>
+              {lang === 'bn' ? 'পানির ট্যাংক ক্লিনিং বিস্তারিত' : 'Water Tank Cleaning Guide'}
+            </span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </a>
+
+          <a
+            href="/service-areas/dhaka"
+            onClick={(e) => handleServiceLink('/service-areas/dhaka', e)}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#F5FAFC] hover:bg-[#E8F5F3] text-[#123047] border border-[#CBD5E1] text-xs sm:text-sm font-bold transition-colors no-underline"
+          >
+            <span>
+              {lang === 'bn' ? 'ঢাকার সার্ভিস এরিয়া দেখুন' : 'Dhaka Service Areas'}
+            </span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+          </a>
+        </div>
+      </section>
 
       {additionalServices.length > 0 && (
         <section className="space-y-6" aria-labelledby="more-services-heading">

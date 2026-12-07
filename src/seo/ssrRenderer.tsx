@@ -176,11 +176,16 @@ export function renderSsrAppRootHtml(routePath: string, dataset: LiveSeoDataset)
   };
 
   try {
-    const isPublicHubFallback =
+    const isPublicFallbackRoute =
       cleanPathname === '/' ||
       cleanPathname === '/services' ||
+      cleanPathname.startsWith('/services/') ||
       cleanPathname === '/service-areas' ||
-      cleanPathname === '/blog';
+      cleanPathname.startsWith('/service-areas/') ||
+      cleanPathname === '/blog' ||
+      cleanPathname.startsWith('/blog/') ||
+      cleanPathname === '/get-quote' ||
+      cleanPathname === '/faq';
 
     const hasHomepage = dataset.homepageSections && dataset.homepageSections.length > 0;
     assignSnapshot('__INITIAL_HOMEPAGE_SECTIONS__', hasHomepage ? dataset.homepageSections : undefined);
@@ -191,49 +196,57 @@ export function renderSsrAppRootHtml(routePath: string, dataset: LiveSeoDataset)
       '__INITIAL_SERVICES_FAQS__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'servicesFaqs')
         ? dataset.servicesFaqs
-        : isPublicHubFallback
+        : isPublicFallbackRoute
         ? INITIAL_SERVICES_FAQS
         : undefined
     );
+
+    const activeDbServices = dataset.services.filter(s => s.is_active !== false);
     assignSnapshot(
       '__INITIAL_SERVICES__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'services')
-        ? dataset.services.filter(s => s.is_active !== false)
-        : isPublicHubFallback
+        ? (activeDbServices.length > 0 ? activeDbServices : INITIAL_SERVICES)
+        : isPublicFallbackRoute
         ? INITIAL_SERVICES
         : undefined
     );
+
     assignSnapshot(
       '__INITIAL_BLOG_POSTS__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'blogPosts')
         ? dataset.blogPosts.filter(p => p.published !== false)
-        : isPublicHubFallback
+        : isPublicFallbackRoute
         ? INITIAL_BLOG_POSTS.filter(p => p.published !== false)
         : undefined
     );
+
+    const visibleDbZones = dataset.zones.filter(z => z.isVisible !== false && z.status !== 'draft');
     assignSnapshot(
       '__INITIAL_ZONES__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'zones')
-        ? dataset.zones.filter(z => z.isVisible !== false && z.status !== 'draft')
-        : isPublicHubFallback
+        ? (visibleDbZones.length > 0 ? visibleDbZones : DEFAULT_SERVICE_ZONES)
+        : isPublicFallbackRoute
         ? DEFAULT_SERVICE_ZONES
         : undefined
     );
+
+    const visibleDbAreas = dataset.areas.filter(a => a.isVisible !== false && a.status === 'published');
     assignSnapshot(
       '__INITIAL_AREAS__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'areas')
-        ? dataset.areas.filter(a => a.isVisible !== false && a.status === 'published')
-        : isPublicHubFallback
+        ? (visibleDbAreas.length > 0 ? visibleDbAreas : DEFAULT_ZONE_AREAS)
+        : isPublicFallbackRoute
         ? DEFAULT_ZONE_AREAS
         : undefined
     );
+
     assignSnapshot(
       '__INITIAL_CASE_STUDIES__',
       dataset.status?.configured && isSliceAvailable(dataset.status, 'caseStudies')
         ? (dataset.caseStudies || []).filter(
             c => c.status === 'published' && c.customerConsentGranted === true
           )
-        : undefined
+        : []
     );
     assignSnapshot(
       '__INITIAL_PUBLIC_REVIEWS__',

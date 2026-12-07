@@ -28,6 +28,7 @@ import { useAdminAuth } from '../../context/AdminAuthContext';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { uploadImageToSupabase, persistImageChange } from '../../services/imageSyncService';
 import { invalidateServerSeoCache } from '../../services/indexnowService';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../../utils/supabaseConfig';
 import { HeroCarouselManager } from './HeroCarouselManager';
 
 export interface ImageSlotItem {
@@ -53,11 +54,24 @@ export const WebsiteImagesTab: React.FC = () => {
   const { projects } = usePortfolioProjects();
   const { adminUser } = useAdminAuth();
 
-  const { headerConfig, saveHeader } = useHeaderNav();
+  const { headerConfig, saveHeader, lastError: headerLastError } = useHeaderNav();
+  const supabaseReady = isSupabaseConfigured();
   const [activeCategory, setActiveCategory] = useState<'all' | 'homepage' | 'beforeAfter' | 'services'>('all');
   const [editingSlot, setEditingSlot] = useState<ImageSlotItem | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [errorToast, setErrorToast] = useState<string | null>(null);
   const [togglingBeforeAfter, setTogglingBeforeAfter] = useState(false);
+
+  const showErrorToast = (message: string) => {
+    setSuccessToast(null);
+    setErrorToast(message);
+  };
+
+  const showSuccessToast = (message: string) => {
+    setErrorToast(null);
+    setSuccessToast(message);
+    setTimeout(() => setSuccessToast(prev => (prev === message ? null : prev)), 4000);
+  };
 
   const cmsBeforeAfter = cmsSections.find(
     (s) => s.sectionKey === 'beforeAfter' || s.id === 'sec-beforeAfter'
@@ -69,6 +83,7 @@ export const WebsiteImagesTab: React.FC = () => {
   const handleToggleBeforeAfterVisibility = async () => {
     const nextEnabled = !isBeforeAfterVisible;
     setTogglingBeforeAfter(true);
+    setErrorToast(null);
     try {
       const baseSection = cmsBeforeAfter || {
         id: 'sec-beforeAfter',
@@ -87,7 +102,7 @@ export const WebsiteImagesTab: React.FC = () => {
         sortOrder: 8,
         status: 'published' as const
       };
-      await updateCmsSection({
+      const ok = await updateCmsSection({
         ...baseSection,
         isEnabled: nextEnabled,
         settings: {
@@ -95,16 +110,20 @@ export const WebsiteImagesTab: React.FC = () => {
           visibilityManaged: true
         }
       });
+      if (!ok) {
+        showErrorToast('Before/After সেকশনের দৃশ্যমানতা ডাটাবেজে সংরক্ষণ করা যায়নি।');
+        return;
+      }
       toggleSection('beforeAfter', nextEnabled);
       invalidateServerSeoCache().catch(() => {});
-      setSuccessToast(
+      showSuccessToast(
         nextEnabled
           ? 'পরিষ্কারের আগে ও পরের দৃশ্য সেকশনটি হোমপেজে চালু (Show) করা হয়েছে।'
           : 'পরিষ্কারের আগে ও পরের দৃশ্য সেকশনটি হোমপেজ থেকে লুকানো (Hide) হয়েছে।'
       );
-      setTimeout(() => setSuccessToast(null), 4000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('[WebsiteImagesTab] Failed to toggle Before/After section visibility:', err);
+      showErrorToast(err?.message || 'Before/After সেকশনের দৃশ্যমানতা পরিবর্তন ব্যর্থ হয়েছে।');
     } finally {
       setTogglingBeforeAfter(false);
     }
@@ -123,12 +142,12 @@ export const WebsiteImagesTab: React.FC = () => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      setSuccessToast('অনুগ্রহ করে একটি ছবি ফাইল আপলোড করুন (PNG, SVG, JPG, WebP)');
-      setTimeout(() => setSuccessToast(null), 4000);
+      showErrorToast('অনুগ্রহ করে একটি ছবি ফাইল আপলোড করুন (PNG, SVG, JPG, WebP)');
       return;
     }
 
     setUploadingLogo(true);
+    setErrorToast(null);
     try {
       const uploadRes = await uploadImageToSupabase(file, 'branding', 'logo');
       let targetLogoUrl = '';
@@ -143,9 +162,17 @@ export const WebsiteImagesTab: React.FC = () => {
         });
       }
 
-      await saveHeader({ ...headerConfig, logoUrl: targetLogoUrl, logoEnabled: true });
+      const headerOk = await saveHeader({ ...headerConfig, logoUrl: targetLogoUrl, logoEnabled: true });
+      if (!headerOk) {
+        showErrorToast(headerLastError || 'ব্র্যান্ড লোগো ডাটাবেজে সংরক্ষণ করা যায়নি।');
+        return;
+      }
+      const persistRes = await persistImageChange('siteConfig', 'logo', targetLogoUrl);
+      if (!persistRes.success) {
+        showErrorToast(persistRes.error || 'ব্র্যান্ড লোগো ইমেজ রেজিস্ট্রিতে সংরক্ষণ করা যায়নি।');
+        return;
+      }
       updateSiteImages({ logo: targetLogoUrl });
-      await persistImageChange('siteConfig', 'logo', targetLogoUrl);
 
       recordAuditLog(
         adminUser?.email || 'admin@sunviloz.com',
@@ -154,12 +181,10 @@ export const WebsiteImagesTab: React.FC = () => {
         'header-logo',
         'Updated brand logo image to Supabase'
       );
-      setSuccessToast('ওয়েবসাইট ব্র্যান্ড লোগো স্থায়ীভাবে Supabase-এ আপলোড ও আপডেট হয়েছে!');
-      setTimeout(() => setSuccessToast(null), 4000);
+      showSuccessToast('ওয়েবসাইট ব্র্যান্ড লোগো স্থায়ীভাবে Supabase-এ আপলোড ও আপডেট হয়েছে!');
     } catch (err: any) {
       console.error('Logo upload error:', err);
-      setSuccessToast('লোগো আপলোড করতে সমস্যা হয়েছে।');
-      setTimeout(() => setSuccessToast(null), 4000);
+      showErrorToast(err?.message || 'লোগো আপলোড করতে সমস্যা হয়েছে।');
     } finally {
       setUploadingLogo(false);
       if (logoFileInputRef.current) logoFileInputRef.current.value = '';
@@ -168,22 +193,38 @@ export const WebsiteImagesTab: React.FC = () => {
 
   const handleApplyLogoUrl = async () => {
     if (!logoUrlInput.trim()) return;
+    setErrorToast(null);
     const finalUrl = logoUrlInput.trim();
-    await saveHeader({ ...headerConfig, logoUrl: finalUrl, logoEnabled: true });
+    const headerOk = await saveHeader({ ...headerConfig, logoUrl: finalUrl, logoEnabled: true });
+    if (!headerOk) {
+      showErrorToast(headerLastError || 'ব্র্যান্ড লোগো URL ডাটাবেজে সংরক্ষণ করা যায়নি। আপনার URL ইনপুটে রাখা হয়েছে।');
+      return;
+    }
+    const persistRes = await persistImageChange('siteConfig', 'logo', finalUrl);
+    if (!persistRes.success) {
+      showErrorToast(persistRes.error || 'ব্র্যান্ড লোগো URL ইমেজ রেজিস্ট্রিতে সংরক্ষণ করা যায়নি।');
+      return;
+    }
     updateSiteImages({ logo: finalUrl });
-    await persistImageChange('siteConfig', 'logo', finalUrl);
     setIsLogoUrlOpen(false);
     setLogoUrlInput('');
-    setSuccessToast('ব্র্যান্ড লোগো URL স্থায়ীভাবে সেভ করা হয়েছে!');
-    setTimeout(() => setSuccessToast(null), 4000);
+    showSuccessToast('ব্র্যান্ড লোগো URL স্থায়ীভাবে সেভ করা হয়েছে!');
   };
 
   const handleRemoveLogo = async () => {
-    await saveHeader({ ...headerConfig, logoUrl: '', logoEnabled: true });
+    setErrorToast(null);
+    const headerOk = await saveHeader({ ...headerConfig, logoUrl: '', logoEnabled: true });
+    if (!headerOk) {
+      showErrorToast(headerLastError || 'কাস্টম লোগো মুছে ফেলা যায়নি।');
+      return;
+    }
+    const persistRes = await persistImageChange('siteConfig', 'logo', '');
+    if (!persistRes.success) {
+      showErrorToast(persistRes.error || 'লোগো অপসারণ সিঙ্ক করা যায়নি।');
+      return;
+    }
     updateSiteImages({ logo: '' });
-    await persistImageChange('siteConfig', 'logo', '');
-    setSuccessToast('কাস্টম লোগো মুছে ফেলা হয়েছে (ডিফল্ট ওয়াটারড্রপ আইকন সক্রিয়)');
-    setTimeout(() => setSuccessToast(null), 4000);
+    showSuccessToast('কাস্টম লোগো মুছে ফেলা হয়েছে (ডিফল্ট ওয়াটারড্রপ আইকন সক্রিয়)');
   };
 
   // Tank and Pipeline Services
@@ -649,17 +690,15 @@ export const WebsiteImagesTab: React.FC = () => {
         `${newUrl ? 'Updated' : 'Cleared'} image for ${slotToUpdate.title} in Supabase`
       );
 
-      setSuccessToast(
+      showSuccessToast(
         newUrl
           ? `"${slotToUpdate.titleBn}" এর ছবি স্থায়ীভাবে Supabase-এ সংরক্ষিত ও প্রকাশিত হয়েছে!`
           : `"${slotToUpdate.titleBn}" এর ছবি সফলভাবে মুছে ফেলা হয়েছে!`
       );
-      setTimeout(() => setSuccessToast(null), 4000);
       setEditingSlot(null);
     } catch (err: any) {
       console.error('Failed to apply new image:', err);
-      setSuccessToast(err?.message || 'ছবি প্রয়োগ করতে সমস্যা হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
-      setTimeout(() => setSuccessToast(null), 4000);
+      showErrorToast(err?.message || 'ছবি প্রয়োগ করতে সমস্যা হয়েছে। অনুগ্রহ করে পুনরায় চেষ্টা করুন।');
     }
   };
 
@@ -692,9 +731,33 @@ export const WebsiteImagesTab: React.FC = () => {
         </div>
       </div>
 
+      {!supabaseReady && (
+        <div role="alert" className="p-4 bg-amber-950/80 border border-amber-700/70 rounded-xl text-amber-200 text-xs sm:text-sm flex items-start gap-2.5">
+          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <span>{SUPABASE_NOT_CONFIGURED_MESSAGE}</span>
+        </div>
+      )}
+
+      {/* Error Notification */}
+      {errorToast && (
+        <div role="alert" className="p-4 bg-rose-950/80 border border-rose-700 rounded-xl text-rose-200 text-xs sm:text-sm flex items-center justify-between gap-3 shadow-lg animate-fadeIn">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0" />
+            <span>{errorToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorToast(null)}
+            className="text-xs px-2 py-1 rounded bg-rose-900/60 hover:bg-rose-800 text-white cursor-pointer"
+          >
+            বন্ধ করুন
+          </button>
+        </div>
+      )}
+
       {/* Success Notification */}
       {successToast && (
-        <div className="p-4 bg-emerald-950/80 border border-emerald-800 rounded-xl text-emerald-200 text-xs sm:text-sm flex items-center gap-2.5 shadow-lg animate-fadeIn">
+        <div role="status" className="p-4 bg-emerald-950/80 border border-emerald-800 rounded-xl text-emerald-200 text-xs sm:text-sm flex items-center gap-2.5 shadow-lg animate-fadeIn">
           <Check className="w-5 h-5 text-emerald-400 shrink-0 stroke-[3]" />
           <span>{successToast}</span>
         </div>
@@ -720,11 +783,14 @@ export const WebsiteImagesTab: React.FC = () => {
             <span className="text-xs text-slate-400">লোগো প্রদর্শন:</span>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 const nextState = !headerConfig.logoEnabled;
-                saveHeader({ ...headerConfig, logoEnabled: nextState });
-                setSuccessToast(nextState ? 'লোগো প্রদর্শন সক্রিয় করা হয়েছে' : 'লোগো প্রদর্শন নিষ্ক্রিয় করা হয়েছে');
-                setTimeout(() => setSuccessToast(null), 3000);
+                const ok = await saveHeader({ ...headerConfig, logoEnabled: nextState });
+                if (!ok) {
+                  showErrorToast(headerLastError || 'লোগো প্রদর্শন সেটিং সংরক্ষণ করা যায়নি।');
+                  return;
+                }
+                showSuccessToast(nextState ? 'লোগো প্রদর্শন সক্রিয় করা হয়েছে' : 'লোগো প্রদর্শন নিষ্ক্রিয় করা হয়েছে');
               }}
               className={`px-3 py-1 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
                 headerConfig.logoEnabled 

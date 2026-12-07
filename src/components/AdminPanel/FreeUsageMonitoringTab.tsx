@@ -14,20 +14,30 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { fetchLiveDatabaseResourceUsage, DatabaseUsageMetrics } from '../../services/leadService';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from '../../utils/supabaseConfig';
 
 export const FreeUsageMonitoringTab: React.FC = () => {
+  const supabaseReady = isSupabaseConfigured();
   const [loading, setLoading] = useState(true);
   const [metrics, setMetrics] = useState<DatabaseUsageMetrics | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<string>('');
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadMetrics = async () => {
     setLoading(true);
+    setLoadError(null);
+    if (!isSupabaseConfigured()) {
+      setLoadError(SUPABASE_NOT_CONFIGURED_MESSAGE);
+      setLoading(false);
+      return;
+    }
     try {
       const data = await fetchLiveDatabaseResourceUsage();
       setMetrics(data);
       setLastRefreshed(new Date().toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load usage metrics:', err);
+      setLoadError(err?.message || 'Supabase রিসোর্স ব্যবহারের তথ্য লোড করা যায়নি।');
     } finally {
       setLoading(false);
     }
@@ -112,6 +122,28 @@ export const FreeUsageMonitoringTab: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {(!supabaseReady || loadError) && (
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>{loadError || SUPABASE_NOT_CONFIGURED_MESSAGE}</span>
+          </div>
+          {supabaseReady && (
+            <button
+              type="button"
+              onClick={loadMetrics}
+              disabled={loading}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              পুনরায় চেষ্টা
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Primary Metrics Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

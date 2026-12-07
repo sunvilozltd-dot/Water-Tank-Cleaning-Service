@@ -6,8 +6,8 @@ import { isPublicPublishedCaseStudy } from '../../utils/portfolioStore';
 
 interface PortfolioTabProps {
   projects: ProjectItem[];
-  onSaveProject: (project: ProjectItem) => void;
-  onDeleteProject: (id: string) => void;
+  onSaveProject: (project: ProjectItem) => Promise<{ success: boolean; error?: string } | void> | void;
+  onDeleteProject: (id: string) => Promise<{ success: boolean; error?: string } | void> | void;
 }
 
 export const PortfolioTab: React.FC<PortfolioTabProps> = ({
@@ -18,6 +18,8 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [projectToDelete, setProjectToDelete] = useState<ProjectItem | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const handleEdit = (proj: ProjectItem) => {
     setSelectedProject(proj);
@@ -29,11 +31,17 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
     setIsModalOpen(true);
   };
 
-  const confirmDelete = () => {
-    if (projectToDelete) {
-      onDeleteProject(projectToDelete.id);
-      setProjectToDelete(null);
+  const confirmDelete = async () => {
+    if (!projectToDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const res = await onDeleteProject(projectToDelete.id);
+    setDeleting(false);
+    if (res && res.success === false) {
+      setDeleteError(res.error || 'কেস স্টাডি মুছে ফেলা যায়নি।');
+      return;
     }
+    setProjectToDelete(null);
   };
 
   return (
@@ -175,21 +183,32 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
               </div>
             </div>
 
+            {deleteError && (
+              <div role="alert" className="p-2.5 rounded-lg bg-rose-950/80 border border-rose-700 text-rose-200 text-xs">
+                {deleteError}
+              </div>
+            )}
+
             <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-800">
               <button
                 type="button"
-                onClick={() => setProjectToDelete(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteError(null);
+                  setProjectToDelete(null);
+                }}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
               <button
                 type="button"
+                disabled={deleting}
                 onClick={confirmDelete}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow transition-colors cursor-pointer"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 shadow transition-colors cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Yes, Delete</span>
+                <span>{deleting ? 'Deleting...' : 'Yes, Delete'}</span>
               </button>
             </div>
           </div>
@@ -200,9 +219,13 @@ export const PortfolioTab: React.FC<PortfolioTabProps> = ({
         <ProjectModal
           project={selectedProject}
           onClose={() => setIsModalOpen(false)}
-          onSave={(saved) => {
-            onSaveProject(saved);
+          onSave={async (saved) => {
+            const res = await onSaveProject(saved);
+            if (res && res.success === false) {
+              return res;
+            }
             setIsModalOpen(false);
+            return { success: true };
           }}
         />
       )}

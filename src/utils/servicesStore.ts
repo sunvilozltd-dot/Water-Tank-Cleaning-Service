@@ -6,7 +6,7 @@ import {
   ExtensibleServiceItem 
 } from '../services/serviceRegistry';
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
-import { isSupabaseConfigured } from './supabaseConfig';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from './supabaseConfig';
 const getSupabaseClient = async () => (await import('./supabaseClient')).supabase;
 import { 
   getStoredImageRegistry, 
@@ -789,14 +789,45 @@ export const useServices = () => {
 export const getServices = getActiveServices;
 export const getAllServicesForAdmin = getStoredServices;
 
-export const saveService = async (service: ServiceItem): Promise<boolean> => {
-  const res = await fetchServicesWithStatus();
-  const all = res.services;
-  const index = all.findIndex(s => s.id === service.id);
-  if (index >= 0) {
-    return await updateService(service.id, service);
-  } else {
-    await addNewService(service);
-    return true;
+export const saveServiceWithResult = async (
+  service: ServiceItem
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
   }
+  try {
+    const res = await fetchServicesWithStatus();
+    if (res.error) {
+      return { success: false, error: `সার্ভিস তালিকা যাচাই করা যায়নি: ${res.error}` };
+    }
+    const all = res.services;
+    const index = all.findIndex(s => s.id === service.id);
+    if (index >= 0) {
+      const ok = await updateService(service.id, service);
+      return ok ? { success: true } : { success: false, error: 'সার্ভিস আপডেট সংরক্ষণ করা যায়নি।' };
+    }
+    await addNewService(service);
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'সার্ভিস সংরক্ষণে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+};
+
+export const deleteServiceWithResult = async (
+  id: string
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+  try {
+    const ok = await deleteService(id);
+    return ok ? { success: true } : { success: false, error: 'সার্ভিস মুছে ফেলা যায়নি।' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'সার্ভিস মুছে ফেলতে ডাটাবেজ ত্রুটি দেখা দিয়েছে।' };
+  }
+};
+
+export const saveService = async (service: ServiceItem): Promise<boolean> => {
+  const res = await saveServiceWithResult(service);
+  return res.success;
 };

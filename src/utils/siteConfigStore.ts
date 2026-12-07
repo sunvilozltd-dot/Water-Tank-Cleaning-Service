@@ -8,7 +8,7 @@ import {
   REVIEWS_DATA 
 } from '../data/config';
 import { safeGetItem, safeSetItem } from './safeLocalStorage';
-import { isSupabaseConfigured } from './supabaseConfig';
+import { isSupabaseConfigured, SUPABASE_NOT_CONFIGURED_MESSAGE } from './supabaseConfig';
 const getSupabaseClient = async () => (await import('./supabaseClient')).supabase;
 import { 
   getStoredImageRegistry, 
@@ -421,39 +421,43 @@ export const fetchSiteConfigFromSupabase = async (): Promise<FullSiteConfig> => 
  * Guarantees cross-browser, incognito, and multi-device persistence.
  */
 export const saveSiteConfig = async (config: FullSiteConfig): Promise<{ success: boolean; error?: string }> => {
+  if (!isSupabaseConfigured()) {
+    return { success: false, error: SUPABASE_NOT_CONFIGURED_MESSAGE };
+  }
+
+  try {
+    const supabase = await getSupabaseClient();
+    const { error: setErr } = await supabase
+      .from('site_settings')
+      .upsert(
+        {
+          id: 'primary',
+          config: config,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'id' }
+      );
+
+    if (setErr) {
+      console.warn('Supabase site_settings save error:', setErr.message);
+      return { success: false, error: `Supabase-এ সেটিংস সংরক্ষণ করা যায়নি: ${setErr.message}` };
+    }
+    // Note: Cover videos/posters are persisted authoritatively in homepage_sections (sec-hero)
+    // exclusively via saveHomepageSection(), so saving general site settings never overwrites cover media.
+  } catch (err: any) {
+    console.warn('Supabase site config save notice:', err);
+    return { success: false, error: err?.message || 'Supabase সংযোগে সমস্যা হয়েছে।' };
+  }
+
   if (typeof window !== 'undefined') {
     (window as any).__INITIAL_SITE_CONFIG__ = config;
     safeSetItem(SITE_CONFIG_STORAGE_KEY, JSON.stringify(config));
     window.dispatchEvent(new CustomEvent(SITE_CONFIG_EVENT, { detail: config }));
   }
 
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await getSupabaseClient();
-      // 1. Try persisting to site_settings
-      const { error: setErr } = await supabase
-        .from('site_settings')
-        .upsert({
-          id: 'primary',
-          config: config,
-          updated_at: new Date().toISOString()
-        }, { onConflict: 'id' });
-
-      if (setErr) {
-        console.warn('Supabase site_settings save error:', setErr.message);
-        return { success: false, error: `Supabase-এ সেটিংস সংরক্ষণ করা যায়নি: ${setErr.message}` };
-      }
-      // Note: Cover videos/posters are persisted authoritatively in homepage_sections (sec-hero)
-      // exclusively via saveHomepageSection(), so saving general site settings never overwrites cover media.
-    } catch (err: any) {
-      console.warn('Supabase site config save notice:', err);
-      return { success: false, error: err?.message || 'Supabase সংযোগে সমস্যা হয়েছে।' };
-    }
-
-    import('../services/indexnowService')
-      .then(({ invalidateServerSeoCache }) => invalidateServerSeoCache())
-      .catch(() => {});
-  }
+  import('../services/indexnowService')
+    .then(({ invalidateServerSeoCache }) => invalidateServerSeoCache())
+    .catch(() => {});
 
   return { success: true };
 };
